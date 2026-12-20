@@ -7,6 +7,7 @@ import {
   generateComputedCss,
   generateInteractionCss,
   lastCompound,
+  makeFluid,
   renderSourceCss,
   selectFontFaces,
   selectKeyframes,
@@ -117,5 +118,81 @@ describe("generateComputedCss", () => {
     const em = r.declarationsByIndex.get(2) ?? [];
     expect(em.find(([p]) => p === "color")).toBeUndefined();
     expect(dom.outerClone.classList.contains("wec-capture-t")).toBe(true);
+  });
+});
+
+describe("makeFluid", () => {
+  const box = (w: number, clientW = w) => {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "offsetWidth", { value: w });
+    Object.defineProperty(el, "clientWidth", { value: clientW });
+    return el;
+  };
+  const style = (o: Record<string, string>) =>
+    ({ position: "static", boxSizing: "content-box", paddingLeft: "0px", paddingRight: "0px",
+       borderLeftWidth: "0px", borderRightWidth: "0px", marginLeft: "0px", marginRight: "0px", ...o }) as unknown as CSSStyleDeclaration;
+
+  it("drops the page root's pixel width and height", () => {
+    const decls: [string, string][] = [["width", "1440px"], ["height", "5884px"], ["margin", "0px"]];
+    makeFluid(decls, box(1440), style({}), null, null, true);
+    expect(decls).toEqual([["margin", "0px"]]);
+  });
+
+  it("turns a width that fills the parent into 100%", () => {
+    const decls: [string, string][] = [["width", "1400px"]];
+    const parentCs = style({ paddingLeft: "20px", paddingRight: "20px" });
+    makeFluid(decls, box(1400), style({ boxSizing: "border-box" }), box(1440), parentCs, false);
+    expect(decls).toEqual([["width", "100%"]]);
+  });
+
+  it("keeps content-box padding out of the fluid width", () => {
+    const decls: [string, string][] = [["width", "1400px"]];
+    makeFluid(decls, box(1440), style({ paddingLeft: "20px", paddingRight: "20px" }), box(1440), style({}), false);
+    expect(decls).toEqual([["width", "calc(100% - 40px)"]]);
+  });
+
+  it("re-centres blocks centred with auto margins", () => {
+    const decls: [string, string][] = [["width", "980px"], ["margin-left", "230px"], ["margin-right", "230px"]];
+    makeFluid(decls, box(980), style({ marginLeft: "230px", marginRight: "230px" }), box(1440), style({}), false);
+    expect(decls).toEqual([["width", "980px"], ["margin-left", "auto"], ["margin-right", "auto"]]);
+  });
+
+  it("leaves narrower elements alone", () => {
+    const narrow: [string, string][] = [["width", "300px"]];
+    makeFluid(narrow, box(300), style({}), box(1440), style({}), false);
+    expect(narrow).toEqual([["width", "300px"]]);
+  });
+
+  it("makes absolute layers spanning their offset parent 100%", () => {
+    const parent = box(1440);
+    const el = box(1440);
+    Object.defineProperty(el, "offsetParent", { value: parent });
+    const abs: [string, string][] = [["width", "1440px"]];
+    makeFluid(abs, el, style({ position: "absolute" }), parent, style({}), false);
+    expect(abs).toEqual([["width", "100%"]]);
+    const small = box(200);
+    Object.defineProperty(small, "offsetParent", { value: parent });
+    const keep: [string, string][] = [["width", "200px"]];
+    makeFluid(keep, small, style({ position: "absolute" }), parent, style({}), false);
+    expect(keep).toEqual([["width", "200px"]]);
+  });
+
+  it("turns pixel grid tracks that fill the grid into fr tracks", () => {
+    const grid = box(1440);
+    const decls: [string, string][] = [["grid-template-columns", "[a] 700px 700px"]];
+    makeFluid(decls, grid, style({ display: "grid", columnGap: "40px" }), null, null, false);
+    expect(decls).toEqual([["grid-template-columns", "[a] minmax(0, 700fr) minmax(0, 700fr)"]]);
+    const partial: [string, string][] = [["grid-template-columns", "300px 300px"]];
+    makeFluid(partial, grid, style({ display: "grid", columnGap: "normal" }), null, null, false);
+    expect(partial).toEqual([["grid-template-columns", "300px 300px"]]);
+  });
+
+  it("keeps absolutely centred layers centred", () => {
+    const parent = box(1440);
+    const el = box(3008);
+    Object.defineProperty(el, "offsetParent", { value: parent });
+    const decls: [string, string][] = [["left", "720px"], ["right", "-2288px"]];
+    makeFluid(decls, el, style({ position: "absolute" }), parent, style({}), false);
+    expect(decls).toEqual([["left", "50%"], ["right", "-2288px"]]);
   });
 });

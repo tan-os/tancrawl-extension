@@ -27,6 +27,8 @@ function send(event: ContentEvent): void {
 class Inspector {
   private overlay: Overlay | null = null;
   private floating: FloatingPanel | null = null;
+  /** Viewport width when the panel last popped out of the browser side panel. */
+  private poppedOut: { width: number; at: number } | null = null;
   private settings: CaptureSettings = DEFAULT_SETTINGS;
   private picking = false;
   private hovered: Element | null = null;
@@ -298,6 +300,25 @@ class Inspector {
   }
 
   private async settleViewport(): Promise<void> {
+    // Right after popping out, the browser side panel is still closing: give
+    // the page a moment to widen so the clone is laid out at the full window
+    // width instead of the width left over next to the side panel.
+    const pop = this.poppedOut;
+    this.poppedOut = null;
+    if (pop && Date.now() - pop.at < 5000 && innerWidth <= pop.width) {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          removeEventListener("resize", onResize);
+          clearTimeout(timer);
+          resolve();
+        };
+        const onResize = () => {
+          if (innerWidth > pop.width) done();
+        };
+        const timer = setTimeout(done, 2500);
+        addEventListener("resize", onResize);
+      });
+    }
     let width = innerWidth;
     let stable = 0;
     for (let i = 0; i < 30 && stable < 3; i++) {
@@ -309,6 +330,7 @@ class Inspector {
 
   float(src: string): void {
     if (this.floating) return;
+    this.poppedOut = { width: innerWidth, at: Date.now() };
     this.floating = new FloatingPanel(document, src, () => this.unfloat());
   }
 

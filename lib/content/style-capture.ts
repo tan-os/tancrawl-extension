@@ -289,6 +289,11 @@ export function generateComputedCss(
     return cs;
   };
 
+  // Whole-page clones should reflow to whatever window they are opened in, not
+  // keep the pixel width of the window they were captured in.
+  const rootTag = pairs[0]!.orig.localName;
+  const fluid = !settings.includeAllComputed && (rootTag === "body" || rootTag === "html");
+
   const limit = settings.limits.maxStyledNodes;
   if (pairs.length > limit)
     warnings.push(`Only the first ${limit} of ${pairs.length} elements received generated styles (maxStyledNodes).`);
@@ -343,6 +348,8 @@ export function generateComputedCss(
       }
     }
 
+    if (fluid && cs.display !== "none") makeFluid(decls, orig, cs, parentEl, parentCs, isRoot);
+
     for (const f of cs.fontFamily.split(",")) usedFontFamilies.add(f.trim().replace(/^["']|["']$/g, "").toLowerCase());
     if (cs.animationName && cs.animationName !== "none")
       cs.animationName.split(",").forEach((n) => usedAnimationNames.add(n.trim()));
@@ -384,6 +391,105 @@ export function generateComputedCss(
   }
 
   return { rules, declarationsByIndex, usedFontFamilies, usedAnimationNames, warnings };
+}
+
+const px = (v: string | undefined) => parseFloat(v ?? "") || 0;
+
+/**
+ * Rewrite fixed widths that only reflect the capture-time viewport:
+ * - the page root drops its pixel width/height so it fills the window;
+ * - an element that exactly fills its parent's content box becomes 100%
+ *   (or 100% minus its own padding/border for content-box sizing);
+ * - a centred block (equal margins filling the parent) gets auto margins;
+ * - absolute/fixed layers spanning their containing block become 100%, and
+ *   left/right offsets at its middle or far edge become 50%/100%.
+ */
+export function makeFluid(
+  decls: Decls,
+  el: Element,
+  cs: CSSStyleDeclaration,
+  parent: Element | null,
+  parentCs: CSSStyleDeclaration | null,
+  isRoot: boolean,
+): void {
+  const at = (p: string) => decls.findIndex(([k]) => k === p);
+  const drop = (p: string) => {
+    const k = at(p);
+    if (k >= 0) decls.splice(k, 1);
+  };
+  if (isRoot) {
+    drop("width");
+    drop("height");
+    return;
+  }
+  if (!(el instanceof HTMLElement)) return;
+  fluidGridColumns(decls, el, cs);
+  const containing =
+    cs.position === "fixed"
+      ? el.ownerDocument.documentElement.clientWidth
+      : cs.position === "absolute" && el.offsetParent instanceof HTMLElement
+        ? el.offsetParent.clientWidth
+        : 0;
+  if (containing > 0) {
+    // Offsets pinned at the middle or far edge of the containing block.
+    for (const side of ["left", "right"]) {
+      const k = at(side);
+      if (k < 0 || !/^-?[\d.]+px$/.test(decls[k]![1])) continue;
+      const v = px(decls[k]![1]);
+      if (v > 1 && Math.abs(v - containing / 2) <= 1) decls[k] = [side, "50%"];
+      else if (v > 1 && Math.abs(v - containing) <= 1) decls[k] = [side, "100%"];
+    }
+  }
+  const w = at("width");
+  if (w < 0 || !parent || !parentCs || !(parent instanceof HTMLElement)) return;
+  const ml = px(cs.marginLeft);
+  const mr = px(cs.marginRight);
+  const extra =
+    cs.boxSizing === "border-box"
+      ? 0
+      : px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
+  const full = extra ? `calc(100% - ${Math.round(extra * 100) / 100}px)` : "100%";
+  if (cs.position === "absolute" || cs.position === "fixed") {
+    // Percentages resolve against the containing block: the viewport for
+    // fixed, the offset parent's padding box for absolute.
+    if (containing > 0 && ml + mr <= 1 && Math.abs(el.offsetWidth - containing) <= 1) decls[w] = ["width", full];
+    return;
+  }
+  const inner =
+    parent.clientWidth - px(parentCs.paddingLeft) - px(parentCs.paddingRight);
+  if (inner <= 0) return;
+  if (ml > 1 && Math.abs(ml - mr) <= 1 && Math.abs(el.offsetWidth + ml + mr - inner) <= 1) {
+    // Centred with auto margins: keep it centred in any window width.
+    for (const p of ["margin-left", "margin-right"]) {
+      const k = at(p);
+      if (k >= 0) decls[k] = [p, "auto"];
+    }
+    return;
+  }
+  if (ml + mr > 1 || Math.abs(el.offsetWidth - inner) > 1) return;
+  decls[w] = ["width", full];
+}
+
+/**
+ * Computed grid tracks are resolved to px. When they (plus gaps) fill the
+ * grid's content box they came from flexible sizing, so restore that as
+ * proportional fr tracks: `700px 700px` → `minmax(0, 700fr) minmax(0, 700fr)`.
+ */
+function fluidGridColumns(decls: Decls, el: HTMLElement, cs: CSSStyleDeclaration): void {
+  const k = decls.findIndex(([p]) => p === "grid-template-columns");
+  if (k < 0 || !cs.display.includes("grid")) return;
+  const value = decls[k]![1];
+  const parts = value.match(/\[[^\]]*\]|\S+/g) ?? [];
+  const tracks = parts.filter((t) => !t.startsWith("["));
+  if (!tracks.length || !tracks.every((t) => /^[\d.]+px$/.test(t))) return;
+  const sizes = tracks.map(px);
+  const gap = cs.columnGap === "normal" ? 0 : px(cs.columnGap);
+  const inner = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const used = sizes.reduce((a, b) => a + b, 0) + gap * (sizes.length - 1);
+  if (inner <= 0 || Math.abs(used - inner) > sizes.length) return;
+  let i = 0;
+  const out = parts.map((t) => (t.startsWith("[") ? t : `minmax(0, ${Math.round(sizes[i++]! * 100) / 100}fr)`));
+  decls[k] = ["grid-template-columns", out.join(" ")];
 }
 
 // ---------------------------------------------------------------------------

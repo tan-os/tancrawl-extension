@@ -224,6 +224,18 @@ test("Clone tab pops out to the floating panel and clones the page at full width
   const index = await zip.file("element-capture/index.html")!.async("string");
   expect(index).not.toContain("wec-floating-root");
   expect(index).not.toContain("sidepanel.html");
+  // The clone is fluid: no capture-time viewport width baked into the root,
+  // and opened in a wider window it fills that window edge to edge.
+  const css = await zip.file("element-capture/styles.css")!.async("string");
+  const rootRule = css.match(new RegExp(`\\.${meta.rootClass}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  expect(rootRule).not.toMatch(/(^|[;\s])width:\s*[\d.]+px/);
+  expect(rootRule).not.toMatch(/(^|[;\s])height:\s*[\d.]+px/);
+  const wide = await h.context.newPage();
+  await wide.setViewportSize({ width: Math.round(width) + 400, height: 800 });
+  await wide.goto(`file://${join(OUT_DIR, "fixture", "clone-tab", "index.html")}`);
+  const wideWidth = await wide.evaluate((c) => document.querySelector(`.${c}`)!.getBoundingClientRect().width, meta.rootClass);
+  expect(Math.abs(wideWidth - (Math.round(width) + 400))).toBeLessThan(2);
+  await wide.close();
   await expect(frame.getByRole("status")).toContainText("Saved");
   expect(await page.evaluate(() => (window as unknown as { __pageClicks?: number }).__pageClicks)).toBeUndefined();
   await panel.close();
