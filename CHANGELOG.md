@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-20
+
+### Changed
+
+- **Panel tabs:** the side panel now has four tabs: Inspect, Clone, Styles and Assets. The Export and Animations tabs are removed. The selected element is still downloaded as a ZIP from the element header, with animations included.
+- **Assets:** grouped into sections (Images, SVG, Icons, Fonts, Video, Audio, Other) and shown as a three-column card grid. Hovering a card replaces its name with download, open-in-new-tab and copy-URL icons. Each section has its own "Download all", and the type filter chips are replaced by the sections.
+- **Colors:** shown as a five-column swatch grid, with copy on hover. The usage filters are removed.
+- **Typography and page metadata:** redesigned to take much less height. The type scale is a compact, scrollable list, and Open Graph/Twitter tags are collapsed.
+
+### Added
+
+- **Export palette:** downloads every page color as CSS variables, SCSS, JSON, Tailwind colors or a plain hex list.
+- **Font downloads:** a download button for each font family in use, using its files from `@font-face` rules or matched loaded font files. System fonts are labelled.
+
+### Removed
+
+- **Behavior notes:** the notes box went away with the Export tab. Exports still never include the page's JavaScript.
+
 ## [0.0.1] - 2026-12-20
 
 First release of **Web Element Capture**, a Chromium (Manifest V3) extension for capturing and reconstructing elements of pages you are authorized to copy.
@@ -32,5 +50,6 @@ First release of **Web Element Capture**, a Chromium (Manifest V3) extension for
 - Closed shadow roots, canvas/WebGL drawing state, cross-origin iframes and DRM media can't be captured.
 - Script-driven behavior isn't reproduced.
 
-[Unreleased]: https://github.com/tan-os/tancrawl-extension/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/tan-os/tancrawl-extension/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/tan-os/tancrawl-extension/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/tan-os/tancrawl-extension/releases/tag/v0.0.1

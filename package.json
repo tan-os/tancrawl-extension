@@ -1,6 +1,6 @@
 {
   "name": "web-element-capture",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Chromium extension: inspect webpage elements and export reusable HTML, CSS, assets and animation data.",
   "type": "module",
