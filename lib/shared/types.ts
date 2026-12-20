@@ -62,6 +62,8 @@ export interface ElementCapture {
   pageUrl: string;
   pageTitle: string;
   capturedAt: string;
+  /** Page viewport (CSS px) the element was laid out in. Absent in older captures. */
+  viewport?: { width: number; height: number };
   settings: CaptureSettings;
   element: {
     tagName: string;

@@ -196,6 +196,8 @@ progress { width: 100%; }
 .family-list .fam-meta { font: 10.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 .family-list .icon-btn { width: 26px; height: 26px; }
 .family-list .icon-btn svg { width: 14px; height: 14px; }
+button.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+button.with-icon svg { width: 14px; height: 14px; flex: none; }
 .family-list .badge { font-size: 10px; padding: 0 5px; color: var(--muted); }
 .type-list { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
 .type-list button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 3px 8px; text-align: left; }

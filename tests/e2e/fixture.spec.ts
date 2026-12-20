@@ -84,8 +84,22 @@ test("inspect, select, navigate hierarchy, copy, export (fixture page)", async (
 
   // Inspect view: summary + breadcrumb.
   await expect(panel.locator(".elhead .chip")).toHaveText("article#card.card");
-  await expect(panel.getByText("Typography")).toBeVisible();
+  await expect(panel.getByText("Typography", { exact: true })).toBeVisible();
   expect(cap.element.summary).toMatchObject({ fontSize: "16px", display: "grid", padding: ["24px", "24px", "24px", "24px"] });
+
+  // AI prompt: generated for the selected element and copied.
+  await panel.getByRole("button", { name: "Generate AI prompt" }).click();
+  await expect(panel.getByRole("status")).toContainText("Copied AI prompt");
+  const prompt = await panel.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toMatch(/^Build this UI component so it looks and behaves exactly as it does on the page: /);
+  expect(prompt).toMatch(/\| Viewport \| `\d+ × \d+px` \|/);
+  expect(prompt).toContain('- "Sample product"');
+  expect(prompt).toContain('- "Buy"');
+  expect(prompt).toContain("# article — `#card`");
+  expect(prompt).toContain("| display | `grid` |");
+  expect(prompt).toContain("&:hover");
+  expect(prompt).toContain('<article class="card');
+  await expect(panel.locator('pre[aria-label="AI prompt"]')).toContainText("## Accessibility");
 
   // 5/6. Copy HTML, Copy HTML + CSS (Code section).
   await panel.getByRole("button", { name: "HTML", exact: true }).click();

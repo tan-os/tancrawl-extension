@@ -96,6 +96,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
     pageUrl,
     pageTitle: doc.title,
     capturedAt: new Date().toISOString(),
+    viewport: { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight },
     settings,
     element: {
       tagName: selected.tagName.toLowerCase(),

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ElementCapture } from "../../../lib/shared/types";
 import { buildClipboardText, generatedCss } from "../../../lib/shared/export-format";
+import { aiPrompt } from "../../../lib/shared/ai-prompt";
 import { boxShorthand, designMd, htmlToJsx, tailwindMarkup, toScss } from "../../../lib/shared/code-formats";
 import { Icon } from "../icons";
 import { Section, Swatch, type CopyFn } from "./common";
@@ -100,6 +101,36 @@ function CodeSection({ capture, onCopy, notes }: { capture: ElementCapture; onCo
   );
 }
 
+/** Builds a rebuild-this-component prompt for an AI assistant from the capture. */
+function AiPromptSection({ capture, onCopy }: { capture: ElementCapture; onCopy: CopyFn }) {
+  // Keyed by capture id so a new selection hides the previous element's prompt.
+  const [prompt, setPrompt] = useState<{ id: string; text: string } | null>(null);
+  const text = prompt?.id === capture.id ? prompt.text : null;
+  const generate = () => {
+    const t = aiPrompt(capture);
+    setPrompt({ id: capture.id, text: t });
+    onCopy(t, "AI prompt");
+  };
+  return (
+    <Section title="AI prompt" icon={<Icon.sparkle />} onCopy={onCopy} defaultOpen>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+        A prompt that asks an AI coding assistant to rebuild this element from its captured spec: layout, typography, colours, states, accessibility and code.
+      </p>
+      <div className="row">
+        <button className="primary with-icon" onClick={generate}>
+          <Icon.sparkle /> {text ? "Regenerate AI prompt" : "Generate AI prompt"}
+        </button>
+        {text && (
+          <button className="with-icon" onClick={() => onCopy(text, "AI prompt")} aria-label="Copy AI prompt">
+            <Icon.copy /> Copy
+          </button>
+        )}
+      </div>
+      {text && <pre aria-label="AI prompt">{text.length > 150_000 ? `${text.slice(0, 150_000)}\n… (use Copy for everything)` : text}</pre>}
+    </Section>
+  );
+}
+
 export function InspectTab({ capture, onCopy, notes, onOpenTab }: { capture: ElementCapture; onCopy: CopyFn; notes: string; onOpenTab: (t: "styles") => void }) {
   const s = capture.element.summary;
   const typoCss = `font-family: ${s.fontFamily};\nfont-size: ${s.fontSize};\nfont-weight: ${s.fontWeight};\nline-height: ${s.lineHeight};\nletter-spacing: ${s.letterSpacing};\ncolor: ${s.color};`;
@@ -126,6 +157,8 @@ export function InspectTab({ capture, onCopy, notes, onOpenTab }: { capture: Ele
   return (
     <>
       <Preview capture={capture} />
+
+      <AiPromptSection capture={capture} onCopy={onCopy} />
 
       <Section title="Layout" icon={<Icon.layout />} copy={layoutCss} onCopy={onCopy} defaultOpen>
         <div className="inline-dims">
