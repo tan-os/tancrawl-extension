@@ -83,7 +83,7 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
 | `entrypoints/sidepanel/` | HTML and React mount point (used by the side panel and the floating panel) |
 | `lib/content/` | Hover overlay, floating panel, selection, page overview (assets/colors/type/metadata), DOM/style/asset/animation capture |
 | `lib/shared/` | Message types, sanitization, export (ZIP/clipboard), code formats, IndexedDB capture store |
-| `ui/` | Panel React components (Inspect, Clone, Styles, Assets, Animations, Export, Settings) |
+| `ui/` | Panel React components (Inspect, Clone, Styles, Assets, Settings) |
 | `assets/ui.css` | Shared UI styles (light theme) |
 
 ## Features
@@ -96,12 +96,17 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
   - code tabs for CSS, Tailwind, SCSS, JSX, HTML, HTML+CSS and DESIGN.md
 - Parent/child navigation, copy element (HTML + CSS) to the clipboard, element screenshot and ZIP export.
 - Clone tab: downloads the full page in one click and can scroll first to load lazy content. From the side panel it first pops out to the floating window so the page is captured at its full width.
-- Assets tab: every image, SVG (including inline `<svg>`), icon, font, video and audio file on the page, from the DOM, computed CSS, readable stylesheets, `<head>` tags and the network log. Filter by type or name; hover a file to download it, open it or copy its URL.
-- Styles tab: the page's colors (by usage, copyable, exportable as CSS variables), typography (font families, weights and every type style with a sample), and page metadata (title, description, canonical, language, viewport, theme color, favicon, Open Graph/Twitter tags, counts). The selected element's CSS is below.
+- The panel has four tabs: Inspect, Clone, Styles and Assets (plus Settings). The selected element is downloaded as a ZIP from the element header.
+- Assets tab: every image, SVG (including inline `<svg>`), icon, font, video and audio file on the page, from the DOM, computed CSS, readable stylesheets, `<head>` tags and the network log. Grouped into sections by type, three cards per row. Hovering a card swaps its name for download, open-in-new-tab and copy-URL icons. Each section, and the whole page, has a "Download all". A search box filters by name or URL.
+- Styles tab:
+  - Colors: a five-column swatch grid, most used first; hover a swatch to copy its hex. **Export palette** downloads every color as CSS variables, SCSS, JSON, Tailwind colors or a plain hex list.
+  - Typography: each font family with its weights, plus a download button for the family's font files (from readable `@font-face` rules, else matched by file name; system fonts are labelled). The type scale is a compact list; click a row to copy its CSS. Check a font's license before reusing it.
+  - Page metadata: compact title, description, URL, language, viewport, theme color, favicon and counts, with Open Graph/Twitter tags collapsed.
+  - The selected element's CSS is below.
 - No capture size limits: very large pages can take a while to capture and export.
 - Exports are sanitized:
   - inline handlers, `<script>`, `javascript:` URLs, cookies, auth headers and web storage are never included
-  - the page's JavaScript is never exported; behavior notes become TODO comments in a generated scaffold
+  - the page's JavaScript is never exported
 - Captures are stored in the extension's IndexedDB, keyed by tab.
 
 ## Permissions

@@ -230,43 +230,65 @@ test("Clone tab pops out to the floating panel and clones the page at full width
   await page.close();
 });
 
-test("Assets and Styles tabs show the whole page; no Scripts tab or limits", async () => {
+test("Assets and Styles tabs show the whole page; removed tabs and limits are gone", async () => {
   const page = await h.context.newPage();
   await page.goto(`${s.origin}/sample.html`);
   const tabId = await tabIdFor(h, page);
   const panel = await openSidePanel(h, tabId);
-  await expect(panel.getByRole("tab", { name: "Scripts" })).toHaveCount(0);
+  for (const gone of ["Scripts", "Animations", "Export"]) await expect(panel.getByRole("tab", { name: gone })).toHaveCount(0);
+  await expect(panel.getByRole("tab")).toHaveText(["Inspect", "Clone", "Styles", /Assets/]);
 
-  // Assets: page-wide (no element selected), hover a tile to download it.
+  // Assets: page-wide, grouped into sections, three cards per row.
   await panel.getByRole("tab", { name: /Assets/ }).click();
-  const grid = panel.locator(".asset-grid");
-  await expect(grid.locator(".asset-name", { hasText: "pixel.png" })).toBeVisible({ timeout: 15_000 });
-  for (const name of ["badge.svg", "demo.woff2", "remote.png"]) await expect(grid.locator(".asset-name", { hasText: name })).toBeVisible();
-  await expect(grid.locator(".asset", { hasText: "inline svg" })).toHaveCount(1);
-  await panel.getByRole("button", { name: /^Fonts/ }).click();
-  await expect(grid.locator(".asset")).toHaveCount(1);
-  await panel.getByRole("button", { name: /^All/ }).click();
-  const tile = grid.locator(".asset", { hasText: "pixel.png" });
-  const dl = tile.getByRole("button", { name: "Download pixel.png" });
-  // Download control only appears on hover.
+  await expect(panel.locator(".asset-name", { hasText: "pixel.png" })).toBeVisible({ timeout: 15_000 });
+  const images = panel.getByRole("region", { name: "Images" });
+  await expect(images.locator(".asset-name", { hasText: "pixel.png" })).toBeVisible();
+  await expect(images.locator(".asset-name", { hasText: "remote.png" })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "SVG" }).locator(".asset-name", { hasText: "badge.svg" })).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Fonts" }).locator(".asset")).toHaveCount(1);
+  expect(await panel.locator(".asset-grid").first().evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length)).toBe(3);
+  // Hover swaps the name for icon actions.
+  const tile = panel.locator(".asset", { hasText: "pixel.png" });
+  const actions = tile.locator(".asset-actions");
+  const opacity = (l: typeof actions) => l.evaluate((el) => getComputedStyle(el).opacity);
   await panel.mouse.move(0, 0);
-  expect(await dl.evaluate((el) => getComputedStyle(el.closest(".asset-hover")!).opacity)).toBe("0");
+  expect(await opacity(actions)).toBe("0");
   await tile.hover();
-  await expect.poll(() => dl.evaluate((el) => getComputedStyle(el.closest(".asset-hover")!).opacity)).toBe("1");
-  await expect(dl).toBeVisible();
-  const [download] = await Promise.all([panel.waitForEvent("download"), dl.click()]);
+  await expect.poll(() => opacity(actions)).toBe("1");
+  await expect.poll(() => opacity(tile.locator(".asset-name"))).toBe("0");
+  await expect(tile.getByRole("button", { name: "Open pixel.png" })).toBeVisible();
+  await expect(tile.getByRole("button", { name: "Copy URL of pixel.png" })).toBeVisible();
+  const [download] = await Promise.all([panel.waitForEvent("download"), tile.getByRole("button", { name: "Download pixel.png" }).click()]);
   expect(download.suggestedFilename()).toBe("pixel.png");
 
-  // Styles: colors, typography, metadata of the page.
+  // Styles: 5-column color grid with hover copy, palette export, font download, compact metadata.
   await panel.getByRole("tab", { name: "Styles" }).click();
-  await expect(panel.getByRole("button", { name: /^Colors \(\d+\)/ })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Copy #0071e3" })).toBeVisible(); // .cta background
-  await expect(panel.getByRole("button", { name: "Copy #1d1d1f" })).toBeVisible(); // card text
-  await expect(panel.getByRole("button", { name: /^Typography \(\d+\)/ })).toBeVisible();
-  await expect(panel.locator(".type-list .spec", { hasText: "28px / 600" })).toBeVisible(); // .title
-  await expect(panel.locator(".kv dd", { hasText: "WEC sample page" })).toBeVisible();
-  await panel.getByRole("button", { name: "Copy #0071e3" }).click();
+  const grid = panel.locator(".color-grid");
+  await expect(grid).toBeVisible();
+  expect(await grid.evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length)).toBe(5);
+  await expect(panel.locator(".chips")).toHaveCount(0); // no color filters
+  const blue = grid.locator(".color", { hasText: "#0071e3" }); // .cta background
+  await expect(grid.locator(".color", { hasText: "#1d1d1f" })).toBeVisible(); // card text
+  await blue.hover();
+  await expect.poll(() => blue.locator(".color-copy").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await blue.getByRole("button", { name: "Copy #0071e3" }).click();
   expect(await panel.evaluate(() => navigator.clipboard.readText())).toBe("#0071e3");
+  await panel.locator(".menu-btn", { hasText: "Export palette" }).click();
+  const [palette] = await Promise.all([panel.waitForEvent("download"), panel.getByRole("menuitem", { name: /^CSS variables/ }).click()]);
+  // Playwright reports blob downloads by their blob id; the requested name is <host>-palette.css.
+  expect(palette.suggestedFilename()).toMatch(/\.css$/);
+  await expect(panel.getByRole("status")).toContainText("127.0.0.1-palette.css");
+  const css = (await import("node:fs")).readFileSync(await palette.path(), "utf8");
+  expect(css).toContain(":root {");
+  expect(css).toContain("#0071e3");
+  // The "Demo" web font (title) is downloadable; system fonts are labelled.
+  const [font] = await Promise.all([panel.waitForEvent("download"), panel.getByRole("button", { name: "Download font Demo" }).click()]);
+  expect(font.suggestedFilename()).toBe("demo.woff2");
+  await expect(panel.locator(".family-list .badge", { hasText: "system" }).first()).toBeVisible();
+  await expect(panel.locator(".type-list .spec", { hasText: "28/600" })).toBeVisible(); // .title
+  await expect(panel.locator(".kv dd", { hasText: "WEC sample page" })).toBeVisible();
+  const metaHeight = await panel.getByRole("button", { name: "Page metadata" }).evaluate((b) => b.closest("section")!.getBoundingClientRect().height);
+  expect(metaHeight).toBeLessThan(220);
 
   // Settings: no limits section.
   await panel.getByRole("button", { name: "Settings" }).click();

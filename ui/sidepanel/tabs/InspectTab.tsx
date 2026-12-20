@@ -100,7 +100,7 @@ function CodeSection({ capture, onCopy, notes }: { capture: ElementCapture; onCo
   );
 }
 
-export function InspectTab({ capture, onCopy, notes, onOpenTab }: { capture: ElementCapture; onCopy: CopyFn; notes: string; onOpenTab: (t: "animations" | "styles") => void }) {
+export function InspectTab({ capture, onCopy, notes, onOpenTab }: { capture: ElementCapture; onCopy: CopyFn; notes: string; onOpenTab: (t: "styles") => void }) {
   const s = capture.element.summary;
   const typoCss = `font-family: ${s.fontFamily};\nfont-size: ${s.fontSize};\nfont-weight: ${s.fontWeight};\nline-height: ${s.lineHeight};\nletter-spacing: ${s.letterSpacing};\ncolor: ${s.color};`;
   const layoutCss = `width: ${s.width}px;\nheight: ${s.height}px;\nmargin: ${boxShorthand(s.margin)};\npadding: ${boxShorthand(s.padding)};\nbox-sizing: ${s.boxSizing};`;
@@ -174,7 +174,6 @@ export function InspectTab({ capture, onCopy, notes, onOpenTab }: { capture: Ele
           <dt>Animation</dt><dd>{s.animation}</dd>
           <dt>In subtree</dt><dd>{subtreeAnims} animation(s), {subtreeTransitions} transition(s)</dd>
         </dl>
-        <div><button onClick={() => onOpenTab("animations")}>Open Animations</button></div>
       </Section>
 
       <Section title="Interactive States" icon={<Icon.pointer />} copy={capture.styles.interactionCss || undefined} onCopy={onCopy}>

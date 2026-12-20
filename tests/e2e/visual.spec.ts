@@ -36,11 +36,12 @@ test("hover card and side panel screenshots (apple.com)", async () => {
     await expect(panel.locator(".asset").first()).toBeVisible({ timeout: 30_000 });
     const assetCount = await panel.locator(".asset").count();
     expect(assetCount).toBeGreaterThan(40);
-    await panel.locator(".asset").nth(2).hover();
+    expect(await panel.locator(".asset-section").count()).toBeGreaterThan(2);
+    await panel.locator(".asset").nth(1).hover();
     await panel.waitForTimeout(500);
     await panel.screenshot({ path: join(dir, "sidepanel-assets.png") });
     await panel.getByRole("tab", { name: "Styles" }).click();
-    await expect(panel.locator(".color-list li").first()).toBeVisible();
+    await expect(panel.locator(".color-grid li").first()).toBeVisible();
     expect(await panel.locator(".type-list li").count()).toBeGreaterThan(5);
     await panel.waitForTimeout(500);
     await panel.screenshot({ path: join(dir, "sidepanel-styles.png") });

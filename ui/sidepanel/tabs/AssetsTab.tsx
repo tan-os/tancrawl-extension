@@ -65,6 +65,30 @@ function Thumb({ asset }: { asset: PageAsset }) {
   return <span className="ph">{icon}</span>;
 }
 
+function AssetCard({ asset: a, onSave, onCopy }: { asset: PageAsset; onSave: (a: PageAsset) => void; onCopy: CopyFn }) {
+  const detail = [a.type, a.width && a.height ? `${a.width}×${a.height}` : "", formatBytes(a.bytes), a.source].filter(Boolean).join(" · ");
+  return (
+    <li className="asset" tabIndex={0} aria-label={`${a.filename}, ${a.type}`} title={`${a.svg === undefined ? a.url : a.filename}\n${detail}`}>
+      <Thumb asset={a} />
+      <span className="asset-name">{a.filename}</span>
+      <div className="asset-actions">
+        <button className="icon-btn" onClick={() => onSave(a)} aria-label={`Download ${a.filename}`} title="Download"><Icon.download /></button>
+        {a.svg === undefined && (
+          <button className="icon-btn" onClick={() => void chrome.tabs.create({ url: a.url })} aria-label={`Open ${a.filename}`} title="Open in new tab"><Icon.external /></button>
+        )}
+        <button
+          className="icon-btn"
+          onClick={() => onCopy(a.svg ?? a.url, a.svg !== undefined ? "SVG markup" : "asset URL")}
+          aria-label={a.svg !== undefined ? `Copy SVG ${a.filename}` : `Copy URL of ${a.filename}`}
+          title={a.svg !== undefined ? "Copy SVG markup" : "Copy URL"}
+        >
+          {a.svg !== undefined ? <Icon.code /> : <Icon.link />}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 export function AssetsTab({
   info,
   loading,
@@ -80,20 +104,15 @@ export function AssetsTab({
   onCopy: CopyFn;
   onNotice: (kind: "ok" | "err", text: string) => void;
 }) {
-  const [type, setType] = useState<PageAssetType | "all">("all");
   const [query, setQuery] = useState("");
-  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const [bulk, setBulk] = useState<{ label: string; done: number; total: number } | null>(null);
 
-  const counts = useMemo(() => {
-    const c = new Map<PageAssetType, number>();
-    for (const a of info?.assets ?? []) c.set(a.type, (c.get(a.type) ?? 0) + 1);
-    return c;
-  }, [info]);
-
-  const shown = useMemo(() => {
+  const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (info?.assets ?? []).filter((a) => (type === "all" || a.type === type) && (!q || a.filename.toLowerCase().includes(q) || a.url.toLowerCase().includes(q)));
-  }, [info, type, query]);
+    const shown = (info?.assets ?? []).filter((a) => !q || a.filename.toLowerCase().includes(q) || a.url.toLowerCase().includes(q));
+    return TYPE_LABELS.map(([type, label]) => ({ type, label, assets: shown.filter((a) => a.type === type) })).filter((s) => s.assets.length);
+  }, [info, query]);
+  const total = sections.reduce((n, s) => n + s.assets.length, 0);
 
   const save = async (a: PageAsset) => {
     try {
@@ -104,20 +123,20 @@ export function AssetsTab({
     }
   };
 
-  const saveAll = async () => {
-    if (shown.length > 25 && !confirm(`Download ${shown.length} files into your Downloads folder?`)) return;
+  const saveAll = async (label: string, list: PageAsset[]) => {
+    if (list.length > 25 && !confirm(`Download ${list.length} files into your Downloads folder?`)) return;
     let failed = 0;
-    setBulk({ done: 0, total: shown.length });
-    for (let i = 0; i < shown.length; i++) {
+    setBulk({ label, done: 0, total: list.length });
+    for (let i = 0; i < list.length; i++) {
       try {
-        await downloadAsset(shown[i]!, info?.meta.url ?? "");
+        await downloadAsset(list[i]!, info?.meta.url ?? "");
       } catch {
         failed++;
       }
-      setBulk({ done: i + 1, total: shown.length });
+      setBulk({ label, done: i + 1, total: list.length });
     }
     setBulk(null);
-    onNotice(failed ? "err" : "ok", `Started ${shown.length - failed} download(s)${failed ? `, ${failed} failed` : ""}.`);
+    onNotice(failed ? "err" : "ok", `Started ${list.length - failed} download(s)${failed ? `, ${failed} failed` : ""}.`);
   };
 
   if (!info) {
@@ -134,57 +153,27 @@ export function AssetsTab({
     <div className="assets">
       <div className="assets-head">
         <input type="search" placeholder="Filter by name or URL" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter assets" />
+        <button onClick={() => saveAll("all", sections.flatMap((s) => s.assets))} disabled={!total || !!bulk} title="Download every asset shown">
+          {bulk?.label === "all" ? `${bulk.done}/${bulk.total}…` : `Download all (${total})`}
+        </button>
         <button className="icon-btn" onClick={onReload} disabled={loading} aria-label="Reload assets" title="Reload assets"><Icon.refresh /></button>
       </div>
-      <div className="chips" role="group" aria-label="Asset type">
-        <button aria-pressed={type === "all"} onClick={() => setType("all")}>All <span className="n">{info.assets.length}</span></button>
-        {TYPE_LABELS.filter(([t]) => counts.get(t)).map(([t, label]) => (
-          <button key={t} aria-pressed={type === t} onClick={() => setType(t)}>
-            {label} <span className="n">{counts.get(t)}</span>
-          </button>
-        ))}
-      </div>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <span className="muted">{shown.length} shown · hover a file to download it</span>
-        <button onClick={saveAll} disabled={!shown.length || !!bulk}>
-          {bulk ? `Downloading ${bulk.done}/${bulk.total}…` : `Download all (${shown.length})`}
-        </button>
-      </div>
-      <ul className="asset-grid">
-        {shown.map((a) => (
-          <li key={a.url} className="asset" tabIndex={0} aria-label={`${a.filename}, ${a.type}`}>
-            <div className="asset-thumb">
-              <Thumb asset={a} />
-              <div className="asset-hover">
-                <button className="primary" onClick={() => save(a)} aria-label={`Download ${a.filename}`} title="Download">
-                  <Icon.download /> Download
-                </button>
-                <div className="asset-hover-row">
-                  {a.svg === undefined && (
-                    <button className="icon-btn" onClick={() => void chrome.tabs.create({ url: a.url })} aria-label={`Open ${a.filename}`} title="Open in new tab"><Icon.external /></button>
-                  )}
-                  <button
-                    className="icon-btn"
-                    onClick={() => onCopy(a.svg ?? a.url, a.svg !== undefined ? "SVG markup" : "asset URL")}
-                    aria-label={a.svg !== undefined ? `Copy SVG ${a.filename}` : `Copy URL of ${a.filename}`}
-                    title={a.svg !== undefined ? "Copy SVG markup" : "Copy URL"}
-                  >
-                    {a.svg !== undefined ? <Icon.code /> : <Icon.link />}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="asset-meta">
-              <span className="asset-name" title={a.svg === undefined ? a.url : a.filename}>{a.filename}</span>
-              <span className="asset-sub">
-                {[a.type, a.width && a.height ? `${a.width}×${a.height}` : "", formatBytes(a.bytes)].filter(Boolean).join(" · ")}
-              </span>
-              <span className="asset-src" title={a.source}>{a.source}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {!shown.length && <p className="muted">No assets match.</p>}
+      {sections.map((s) => (
+        <section key={s.type} className="asset-section" aria-label={s.label}>
+          <div className="asset-section-head">
+            <h3>{s.label} <span className="n">{s.assets.length}</span></h3>
+            <button className="link-btn" onClick={() => saveAll(s.type, s.assets)} disabled={!!bulk} aria-label={`Download all ${s.label}`}>
+              {bulk?.label === s.type ? `${bulk.done}/${bulk.total}…` : "Download all"}
+            </button>
+          </div>
+          <ul className="asset-grid">
+            {s.assets.map((a) => (
+              <AssetCard key={a.url} asset={a} onSave={save} onCopy={onCopy} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {!total && <p className="muted">No assets match.</p>}
     </div>
   );
 }

@@ -17,11 +17,9 @@ import { CloneTab, type CloneResult } from "./tabs/CloneTab";
 import { Icon } from "./icons";
 import { StylesTab } from "./tabs/StylesTab";
 import { AssetsTab } from "./tabs/AssetsTab";
-import { AnimationsTab } from "./tabs/AnimationsTab";
-import { ExportTab } from "./tabs/ExportTab";
 import { SettingsTab } from "./tabs/SettingsTab";
 
-const TABS = ["inspect", "clone", "styles", "assets", "animations", "export"] as const;
+const TABS = ["inspect", "clone", "styles", "assets"] as const;
 type TabName = (typeof TABS)[number] | "settings";
 
 type Notice = { kind: "ok" | "warn" | "err"; text: string } | null;
@@ -318,7 +316,7 @@ export function SidePanel() {
             </button>
           ))}
         </nav>
-        {capture && (tab === "inspect" || tab === "animations" || tab === "export") && (
+        {capture && tab === "inspect" && (
           <>
             <div className="elhead">
               <button className="icon-btn" onClick={() => content("wec/content/clear")} aria-label="Back to picking" title="Clear selection and pick again"><Icon.back /></button>
@@ -382,7 +380,7 @@ export function SidePanel() {
             floating={FLOATING}
           />
         ) : tab === "styles" ? (
-          <StylesTab info={pageInfo} loading={pageLoading} error={pageError} onReload={loadPageInfo} capture={capture} onCopy={copy} />
+          <StylesTab info={pageInfo} loading={pageLoading} error={pageError} onReload={loadPageInfo} capture={capture} onCopy={copy} onNotice={(kind, text) => setNotice({ kind, text })} />
         ) : tab === "assets" ? (
           <AssetsTab info={pageInfo} loading={pageLoading} error={pageError} onReload={loadPageInfo} onCopy={copy} onNotice={(kind, text) => setNotice({ kind, text })} />
         ) : !capture ? (
@@ -391,12 +389,8 @@ export function SidePanel() {
             <p>Start inspecting, hover the page to see each element's font, colors and spacing, then click to capture it. ↑/↓ move to the parent or child; Esc stops.</p>
             {!state.active && <button className="primary" onClick={() => content("wec/content/pick")}>Start Inspecting</button>}
           </div>
-        ) : tab === "inspect" ? (
-          <InspectTab capture={capture} onCopy={copy} notes={options.interactionNotes} onOpenTab={openTab} />
-        ) : tab === "animations" ? (
-          <AnimationsTab capture={capture} />
         ) : (
-          <ExportTab capture={capture} options={options} setOptions={setOptions} onDownload={download} busy={!!progress} />
+          <InspectTab capture={capture} onCopy={copy} notes={options.interactionNotes} onOpenTab={openTab} />
         )}
       </main>
       <footer className="statusbar">

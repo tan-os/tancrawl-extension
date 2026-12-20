@@ -294,12 +294,22 @@ export interface PageColor {
   uses: ColorUse[];
 }
 
+export interface PageFontFile {
+  url: string;
+  /** From the @font-face rule ("" when the file was matched by name only). */
+  weight: string;
+  style: string;
+  format?: string;
+}
+
 export interface PageFontFamily {
   family: string;
   count: number;
   weights: string[];
   /** Present in document.fonts with status "loaded" (a web font). */
   webFont: boolean;
+  /** Font files for this family: from readable @font-face rules, else matched by file name. */
+  files: PageFontFile[];
 }
 
 export interface PageTypeStyle {

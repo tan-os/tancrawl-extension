@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetTypeFromUrl, collectPageInfo, fileNameFromUrl, toHex } from "../../lib/content/page-info";
+import { assetTypeFromUrl, collectPageInfo, fileNameFromUrl, fontKey, parseFontFace, toHex } from "../../lib/content/page-info";
 
 describe("toHex", () => {
   it("normalizes rgb/rgba/hex and drops transparent", () => {
@@ -53,5 +53,20 @@ describe("collectPageInfo", () => {
     expect(info.meta.description).toBe("A page");
     expect(info.meta.social["og:title"]).toBe("OG title");
     expect(info.meta.counts.images).toBe(2);
+  });
+});
+
+describe("parseFontFace", () => {
+  it("reads family, weight, style and the preferred source", () => {
+    const face = parseFontFace(
+      '@font-face { font-family: "SF Pro Text"; font-weight: 600; font-style: italic; src: url("/f/sf-semibold.woff2") format("woff2"), url(/f/sf-semibold.woff) format("woff"); }',
+      "https://www.example.test/css/main.css",
+    );
+    expect(face).toEqual({
+      family: "SF Pro Text",
+      file: { url: "https://www.example.test/f/sf-semibold.woff2", weight: "600", style: "italic", format: "woff2" },
+    });
+    expect(fontKey('"SF Pro Text"')).toBe("sfprotext");
+    expect(parseFontFace("@font-face { font-family: X; src: local(Arial); }", "https://x.test/")).toBeNull();
   });
 });

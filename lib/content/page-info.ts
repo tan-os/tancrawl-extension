@@ -1,7 +1,7 @@
 // Page-wide overview for the Assets and Styles tabs: every asset the page
 // references or loaded, the colors and type styles in use, and its metadata.
 // Read-only: nothing on the page is modified and no page code runs.
-import type { ColorUse, PageAsset, PageAssetType, PageColor, PageFontFamily, PageInfo, PageMeta, PageTypeStyle } from "../shared/types";
+import type { ColorUse, PageAsset, PageAssetType, PageColor, PageFontFamily, PageFontFile, PageInfo, PageMeta, PageTypeStyle } from "../shared/types";
 import { absolutizeUrl, extractCssUrls, isSameOrigin, parseSrcset } from "../shared/sanitization";
 import { OWNED_ATTR } from "./dom-capture";
 import { primaryFont } from "./style-summary";
@@ -29,6 +29,24 @@ export function fileNameFromUrl(url: string, type: PageAssetType): string {
   } catch {
     return type;
   }
+}
+
+// ---------- fonts ----------
+
+const unquote = (s: string) => s.trim().replace(/^["']|["']$/g, "");
+export const fontKey = (family: string) => unquote(family).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Parse one @font-face rule: family, weight, style and the first (preferred) src URL. */
+export function parseFontFace(cssText: string, base: string): { family: string; file: PageFontFile } | null {
+  const decl = (name: string) => new RegExp(`(?:^|[;{\\s])${name}\\s*:\\s*([^;}]+)`, "i").exec(cssText)?.[1]?.trim();
+  const family = decl("font-family");
+  const src = decl("src") ?? "";
+  const first = extractCssUrls(src)[0];
+  if (!family || !first) return null;
+  const url = absolutizeUrl(first, base);
+  if (!/^https?:/i.test(url)) return null;
+  const format = /format\(\s*["']?([\w-]+)/i.exec(src.slice(src.indexOf(first)))?.[1];
+  return { family: unquote(family), file: { url, weight: decl("font-weight") ?? "400", style: decl("font-style") ?? "normal", ...(format ? { format } : {}) } };
 }
 
 // ---------- colors ----------
@@ -306,6 +324,7 @@ export function collectPageInfo(doc: Document = document): PageInfo {
   }
 
   // Every url() in readable stylesheets (other breakpoints/states) and @font-face sources.
+  const fontFiles = new Map<string, PageFontFile[]>();
   // Rule kinds are identified by shape, not instanceof, so one unknown rule type never skips a sheet.
   const walk = (rules: CSSRuleList, base: string) => {
     for (const rule of Array.from(rules)) {
@@ -315,6 +334,12 @@ export function collectPageInfo(doc: Document = document): PageInfo {
           if (sheet) walk(sheet.cssRules, sheet.href ?? base);
         } else if (/^\s*@font-face\b/i.test(rule.cssText)) {
           for (const u of extractCssUrls(rule.cssText)) add(u, "font", "@font-face", base);
+          const face = parseFontFace(rule.cssText, base);
+          if (face) {
+            const list = fontFiles.get(fontKey(face.family)) ?? [];
+            if (!list.some((f) => f.url === face.file.url)) list.push(face.file);
+            fontFiles.set(fontKey(face.family), list);
+          }
         } else if ("selectorText" in rule) {
           // Style rules also expose cssRules (CSS nesting): read their own declarations, then nested rules.
           const style = (rule as CSSStyleRule).style.cssText;
@@ -359,12 +384,22 @@ export function collectPageInfo(doc: Document = document): PageInfo {
   const colorList: PageColor[] = [...colors.entries()]
     .map(([hex, v]) => ({ hex, count: v.count, uses: [...v.uses] }))
     .sort((a, b) => b.count - a.count);
+  const fontAssets = [...assets.values()].filter((a) => a.type === "font");
+  const filesFor = (family: string): PageFontFile[] => {
+    const key = fontKey(family);
+    const declared = fontFiles.get(key);
+    if (declared?.length) return declared;
+    // Unreadable (cross-origin) stylesheet: match loaded font files by name.
+    if (key.length < 3) return [];
+    return fontAssets.filter((a) => fontKey(a.filename).includes(key)).map((a) => ({ url: a.url, weight: "", style: "" }));
+  };
   const familyList: PageFontFamily[] = [...families.entries()]
     .map(([family, v]) => ({
       family,
       count: v.count,
       weights: [...v.weights].sort((a, b) => Number(a) - Number(b)),
       webFont: webFonts.has(family),
+      files: filesFor(family),
     }))
     .sort((a, b) => b.count - a.count);
   const styleList = [...typeStyles.values()].sort((a, b) => parseFloat(b.size) - parseFloat(a.size) || Number(b.weight) - Number(a.weight) || b.count - a.count);

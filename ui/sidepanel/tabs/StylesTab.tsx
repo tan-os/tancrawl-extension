@@ -1,5 +1,6 @@
-import { Fragment, useMemo, useState } from "react";
-import type { ColorUse, ElementCapture, PageInfo, PageTypeStyle } from "../../../lib/shared/types";
+import { Fragment } from "react";
+import type { ColorUse, ElementCapture, PageFontFamily, PageInfo, PageTypeStyle } from "../../../lib/shared/types";
+import { PALETTE_FORMATS, paletteFile, type PaletteFormat } from "../../../lib/shared/palette";
 import { Icon } from "../icons";
 import { Code, List, Section, Swatch, type CopyFn } from "./common";
 
@@ -18,76 +19,113 @@ const typeCss = (t: PageTypeStyle) =>
     .filter(Boolean)
     .join("\n");
 
-function Colors({ info, onCopy }: { info: PageInfo; onCopy: CopyFn }) {
-  const [use, setUse] = useState<ColorUse | "all">("all");
-  const uses = useMemo(() => (Object.keys(USE_LABELS) as ColorUse[]).filter((u) => info.colors.some((c) => c.uses.includes(u))), [info]);
-  const shown = info.colors.filter((c) => use === "all" || c.uses.includes(use));
-  const total = info.colors.reduce((n, c) => n + c.count, 0) || 1;
+const safeName = (s: string) =>
+  s
+    .replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-")
+    .replace(/^[.\s-]+|[.\s]+$/g, "")
+    .slice(0, 100) || "file";
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname || "page";
+  } catch {
+    return "page";
+  }
+}
+
+async function downloadText(filename: string, text: string, mime: string): Promise<void> {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  try {
+    await chrome.downloads.download({ url, filename, conflictAction: "uniquify" });
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
+type Notify = (kind: "ok" | "err", text: string) => void;
+
+function Colors({ info, onCopy, onNotice }: { info: PageInfo; onCopy: CopyFn; onNotice: Notify }) {
+  const host = hostOf(info.meta.url);
+  const exportAs = async (format: PaletteFormat) => {
+    const f = PALETTE_FORMATS.find((x) => x.format === format)!;
+    const filename = `${safeName(host)}-palette.${f.ext}`;
+    try {
+      await downloadText(filename, paletteFile(info.colors, format, info.meta.url), f.mime);
+      onNotice("ok", `Exported ${info.colors.length} colors as ${f.label} (${filename}).`);
+    } catch (e) {
+      onNotice("err", `Could not export the palette: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
   return (
     <>
-      <div className="palette" aria-hidden="true">
-        {info.colors.slice(0, 14).map((c) => (
-          <span key={c.hex} style={{ background: c.hex, flex: Math.max(1, Math.round((c.count / total) * 100)) }} title={c.hex} />
-        ))}
-      </div>
-      <div className="chips" role="group" aria-label="Color usage">
-        <button aria-pressed={use === "all"} onClick={() => setUse("all")}>All <span className="n">{info.colors.length}</span></button>
-        {uses.map((u) => (
-          <button key={u} aria-pressed={use === u} onClick={() => setUse(u)}>{USE_LABELS[u]}</button>
-        ))}
-      </div>
-      <ul className="color-list">
-        {shown.map((c) => (
-          <li key={c.hex}>
-            <button onClick={() => onCopy(c.hex, c.hex)} aria-label={`Copy ${c.hex}`} title="Copy hex">
-              <Swatch color={c.hex} />
-              <span className="hex">{c.hex}</span>
-              <span className="uses">{c.uses.map((u) => USE_LABELS[u]).join(", ")}</span>
-              <span className="n">{c.count}×</span>
+      <ul className="color-grid">
+        {info.colors.map((c) => (
+          <li key={c.hex} className="color" title={`${c.hex} · ${c.uses.map((u) => USE_LABELS[u]).join(", ")} · ${c.count}×`}>
+            <span className="chip-swatch" style={{ background: c.hex }} />
+            <span className="hex">{c.hex}</span>
+            <button className="color-copy" onClick={() => onCopy(c.hex, c.hex)} aria-label={`Copy ${c.hex}`} title={`Copy ${c.hex}`}>
+              <Icon.copy />
             </button>
           </li>
         ))}
       </ul>
-      <div>
-        <button onClick={() => onCopy(info.colors.map((c, i) => `  --color-${i + 1}: ${c.hex};`).join("\n").replace(/^/, ":root {\n") + "\n}", "colors as CSS variables")}>
-          Copy as CSS variables
-        </button>
-      </div>
+      <details className="menu">
+        <summary className="menu-btn"><Icon.download /> Export palette</summary>
+        <div className="menu-list" role="menu">
+          {PALETTE_FORMATS.map((f) => (
+            <button key={f.format} role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; void exportAs(f.format); }}>
+              {f.label} <span className="muted">.{f.ext}</span>
+            </button>
+          ))}
+        </div>
+      </details>
     </>
   );
 }
 
-function Typography({ info, onCopy }: { info: PageInfo; onCopy: CopyFn }) {
+function Typography({ info, onCopy, onNotice }: { info: PageInfo; onCopy: CopyFn; onNotice: Notify }) {
   const { families, styles } = info.typography;
+  const host = hostOf(info.meta.url);
+  const downloadFamily = async (f: PageFontFamily) => {
+    let failed = 0;
+    for (const file of f.files) {
+      const name = decodeURIComponent(new URL(file.url).pathname.split("/").pop() || "font");
+      try {
+        await chrome.downloads.download({ url: file.url, filename: `${safeName(host)}-fonts/${safeName(f.family)}/${safeName(name)}`, conflictAction: "uniquify" });
+      } catch {
+        failed++;
+      }
+    }
+    onNotice(failed ? "err" : "ok", `Downloading ${f.files.length - failed} file(s) of ${f.family}${failed ? `, ${failed} failed` : ""}. Check the font's license before reusing it.`);
+  };
   return (
     <>
-      <h3>Font families</h3>
       <ul className="family-list">
         {families.map((f) => (
           <li key={f.family}>
-            <span className="fam" style={{ fontFamily: `"${f.family}", system-ui` }}>{f.family}</span>
-            {f.webFont && <span className="badge src">web font</span>}
-            <span className="muted">weights {f.weights.join(", ")}</span>
+            <span className="fam" style={{ fontFamily: `"${f.family}", system-ui` }} title={f.family}>{f.family}</span>
+            <span className="fam-meta">{f.weights.join(" · ")}</span>
             <span className="n">{f.count}×</span>
+            {f.files.length ? (
+              <button className="icon-btn" onClick={() => downloadFamily(f)} aria-label={`Download font ${f.family}`} title={`Download ${f.files.length} font file(s)`}>
+                <Icon.download />
+              </button>
+            ) : (
+              <span className="badge" title="No font file: provided by the visitor's system">system</span>
+            )}
           </li>
         ))}
       </ul>
       {!families.length && <p className="muted">No visible text found.</p>}
-      <h3>Type styles ({styles.length})</h3>
+      <h3>Type scale <span className="n">{styles.length}</span></h3>
       <ul className="type-list">
         {styles.map((t, i) => (
           <li key={i}>
-            <button onClick={() => onCopy(typeCss(t), `${t.size} ${t.weight} type style`)} aria-label={`Copy type style ${t.size} ${t.weight}`} title="Copy CSS">
-              <span
-                className="sample"
-                style={{ fontFamily: `"${t.family}", system-ui`, fontSize: `min(${t.size}, 34px)`, fontWeight: Number(t.weight) || undefined, letterSpacing: t.letterSpacing !== "normal" ? t.letterSpacing : undefined }}
-              >
+            <button onClick={() => onCopy(typeCss(t), `${t.size} ${t.weight} type style`)} aria-label={`Copy type style ${t.size} ${t.weight}`} title={`${t.family} · line-height ${t.lineHeight}${t.letterSpacing !== "normal" ? ` · letter-spacing ${t.letterSpacing}` : ""} · ${t.tags.join(", ")} · ${t.count}×\nClick to copy CSS`}>
+              <span className="sample" style={{ fontFamily: `"${t.family}", system-ui`, fontSize: `min(${t.size}, 20px)`, fontWeight: Number(t.weight) || undefined }}>
                 {t.sample}
               </span>
-              <span className="spec">
-                {t.family} · {t.size} / {t.weight} · lh {t.lineHeight}
-                {t.letterSpacing !== "normal" ? ` · ls ${t.letterSpacing}` : ""} · {t.tags.join(", ")} · {t.count}×
-              </span>
+              <span className="spec">{parseFloat(t.size)}/{t.weight}</span>
             </button>
           </li>
         ))}
@@ -102,43 +140,41 @@ function Metadata({ info }: { info: PageInfo }) {
     ["Title", m.title],
     ["Description", m.description],
     ["URL", m.url],
-    ["Canonical", m.canonical],
-    ["Language", m.lang],
-    ["Charset", m.charset],
+    ["Canonical", m.canonical && m.canonical !== m.url ? m.canonical : undefined],
+    ["Language", [m.lang, m.charset].filter(Boolean).join(" · ")],
     ["Viewport", m.viewport],
     ["Robots", m.robots],
     ["Author", m.author],
-    ["Keywords", m.keywords],
     ["Generator", m.generator],
   ];
   const ogImage = m.social["og:image"] ?? m.social["twitter:image"];
+  const socialCount = Object.keys(m.social).length;
   return (
     <>
-      <dl className="kv">
+      <div className="meta-head">
+        {m.favicon && <img className="favicon" src={m.favicon} alt="" referrerPolicy="no-referrer" />}
+        {m.themeColor && <Swatch color={m.themeColor} />}
+        <span className="meta-counts">
+          {m.counts.elements} elements · {m.counts.images} images · {m.counts.links} links · {m.counts.stylesheets} CSS · {m.counts.scripts} scripts
+        </span>
+      </div>
+      <dl className="kv compact">
         {rows.filter(([, v]) => v).map(([k, v]) => (
-          <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>
+          <Fragment key={k}><dt>{k}</dt><dd title={v}>{v}</dd></Fragment>
         ))}
-        {m.themeColor && (<><dt>Theme color</dt><dd><Swatch color={m.themeColor} />{m.themeColor}</dd></>)}
-        {m.favicon && (<><dt>Favicon</dt><dd><img className="favicon" src={m.favicon} alt="" referrerPolicy="no-referrer" />{m.favicon}</dd></>)}
+        {m.themeColor && (<><dt>Theme</dt><dd>{m.themeColor}</dd></>)}
       </dl>
-      {Object.keys(m.social).length > 0 && (
-        <>
-          <h3>Social (Open Graph / Twitter)</h3>
-          {ogImage && /^https?:/i.test(ogImage) && <img className="og" src={ogImage} alt="Social preview image" referrerPolicy="no-referrer" />}
-          <dl className="kv">
-            {Object.entries(m.social).map(([k, v]) => (<Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>))}
-          </dl>
-        </>
+      {socialCount > 0 && (
+        <details className="social">
+          <summary>Open Graph &amp; Twitter <span className="n">{socialCount}</span></summary>
+          <div className="social-body">
+            {ogImage && /^https?:/i.test(ogImage) && <img className="og" src={ogImage} alt="Social preview image" referrerPolicy="no-referrer" />}
+            <dl className="kv compact">
+              {Object.entries(m.social).map(([k, v]) => (<Fragment key={k}><dt>{k}</dt><dd title={v}>{v}</dd></Fragment>))}
+            </dl>
+          </div>
+        </details>
       )}
-      <h3>Page</h3>
-      <dl className="kv">
-        <dt>Elements</dt><dd>{m.counts.elements}</dd>
-        <dt>Images</dt><dd>{m.counts.images}</dd>
-        <dt>Links</dt><dd>{m.counts.links}</dd>
-        <dt>Stylesheets</dt><dd>{m.counts.stylesheets}</dd>
-        <dt>Scripts</dt><dd>{m.counts.scripts}</dd>
-        <dt>Iframes</dt><dd>{m.counts.iframes}</dd>
-      </dl>
     </>
   );
 }
@@ -171,6 +207,7 @@ export function StylesTab({
   onReload,
   capture,
   onCopy,
+  onNotice,
 }: {
   info: PageInfo | null;
   loading: boolean;
@@ -178,6 +215,7 @@ export function StylesTab({
   onReload: () => void;
   capture: ElementCapture | null;
   onCopy: CopyFn;
+  onNotice: Notify;
 }) {
   return (
     <>
@@ -194,10 +232,10 @@ export function StylesTab({
             <button className="icon-btn" onClick={onReload} disabled={loading} aria-label="Reload styles" title="Reload styles"><Icon.refresh /></button>
           </div>
           <Section title={`Colors (${info.colors.length})`} icon={<Icon.palette />} onCopy={onCopy} defaultOpen>
-            <Colors info={info} onCopy={onCopy} />
+            <Colors info={info} onCopy={onCopy} onNotice={onNotice} />
           </Section>
-          <Section title={`Typography (${info.typography.styles.length})`} icon={<Icon.type />} onCopy={onCopy} defaultOpen>
-            <Typography info={info} onCopy={onCopy} />
+          <Section title={`Typography (${info.typography.families.length} fonts)`} icon={<Icon.type />} onCopy={onCopy} defaultOpen>
+            <Typography info={info} onCopy={onCopy} onNotice={onNotice} />
           </Section>
           <Section title="Page metadata" icon={<Icon.globe />} onCopy={onCopy} defaultOpen>
             <Metadata info={info} />
