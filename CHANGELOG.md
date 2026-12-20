@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
+
+## [Unreleased]
+
+## [0.0.1] - 2026-12-20
+
+First release of **Web Element Capture**, a Chromium (Manifest V3) extension for capturing and reconstructing elements of pages you are authorized to copy.
+
+### Added
+
+- **Inspector:** on-demand injection (only after you open the extension on a tab), hover highlight with an info card (element, font, weight, size, line height, letter spacing, color, background, z-index, margin, padding, gap), click to capture, parent/child navigation (↑/↓), breadcrumb, Esc to stop, Alt+Shift+I shortcut.
+- **Side panel:** opens directly from the toolbar icon. It has Inspect, Clone, Styles, Assets, Animations, Export and Settings views.
+- **Inspect view:** sandboxed live preview, box model, Layout / Typography / Fill / Motion / Interactive States / Properties sections, and code in CSS, Tailwind, SCSS, JSX, HTML, HTML+CSS and DESIGN.md formats.
+- **Floating window:** the panel can pop out into a draggable, resizable window over the page and dock back to the side panel.
+- **Clone:** one-click full-page download as a ZIP (sanitized HTML, scoped CSS, images, fonts, animations). It can scroll the page first to load lazy content, and it captures at the page's full width (it switches to the floating window so the side panel doesn't narrow the page).
+- **Assets:** every image, SVG (including inline SVG), icon, font, video and audio file on the page, with type filters, search, a hover card to download, open or copy each file, and "Download all".
+- **Styles:** the page's colors (by usage, copyable, exportable as CSS variables), typography (families, weights and type styles) and metadata (title, description, canonical, theme color, favicon, Open Graph / Twitter tags), plus the selected element's computed, interaction-state and source CSS.
+- **Export:** ZIP with `index.html`, `styles.css`, animation files, downloaded assets with rewritten URLs, `capture-metadata.json` and a README. Also copy to clipboard, element screenshot (PNG), and behavior notes as TODOs in a generated, clearly labelled scaffold.
+- **Animations:** CSS keyframes, transitions and running Web Animations API animations.
+- **No capture size limits.**
+- **Safety:** inline handlers, `<script>`, `javascript:` URLs, password values, cookies, auth headers and web storage are never exported. Cross-origin files are fetched only when CORS allows and otherwise keep their original URL. Page code is never executed.
+- **Permissions:** `activeTab`, `scripting`, `storage`, `downloads`, `sidePanel` and `clipboardWrite`. No host permissions.
+- **Icon:** the Launchpoint logo, pointing left.
+- **Tooling:** WXT + React + TypeScript (strict), ESLint, Vitest unit tests, Playwright E2E tests (local fixtures and apple.com), pnpm, husky and commitlint (Conventional Commits).
+
+### Known limitations
+
+- Chromium browsers only. Firefox lacks the side panel API.
+- Cross-origin stylesheets without CORS can't be read. Computed styles are used instead, and the unreadable stylesheets are listed.
+- Closed shadow roots, canvas/WebGL drawing state, cross-origin iframes and DRM media can't be captured.
+- Script-driven behavior isn't reproduced.
+
+[Unreleased]: https://github.com/tan-os/tancrawl-extension/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/tan-os/tancrawl-extension/releases/tag/v0.0.1

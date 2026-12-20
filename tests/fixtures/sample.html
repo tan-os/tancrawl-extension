@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WEC sample page</title>
+  <link rel="stylesheet" href="/sample.css">
+  <style>@font-face { font-family: "Demo"; src: url(/fonts/demo.woff2) format("woff2"); }</style>
+</head>
+<body>
+  <header class="site"><a class="logo" href="/">Logo</a></header>
+  <main>
+    <article class="card" id="card">
+      <img class="hero-img" src="/img/pixel.png" alt="Pixel">
+      <div class="badge"></div>
+      <img class="remote" src="{{REMOTE}}/remote.png" alt="Remote image">
+      <h2 class="title">Sample product</h2>
+      <p class="desc">Description text. <a class="more" href="/elsewhere">Learn more</a></p>
+      <button class="cta" aria-expanded="false" aria-controls="details" onclick="location.href='/clicked'">Buy</button>
+      <div id="details" hidden>Details</div>
+      <svg class="icon" viewBox="0 0 10 10" width="20" height="20"><circle cx="5" cy="5" r="4" fill="#06c"/></svg>
+      <span class="spinner"></span>
+      <span class="pulse">●</span>
+      <input type="password" value="hunter2" aria-label="Password">
+    </article>
+  </main>
+  <script>
+    document.querySelector(".pulse").animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 1000, iterations: Infinity, direction: "alternate" });
+    document.addEventListener("click", () => { window.__pageClicks = (window.__pageClicks || 0) + 1; document.title = "clicked " + window.__pageClicks; });
+  </script>
+</body>
+</html>

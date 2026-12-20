@@ -1,0 +1,19 @@
+body { margin: 0; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; background: #ffffff; }
+.site { padding: 12px 24px; background: #000; }
+.logo { color: #fff; }
+main { padding: 40px; }
+.card { display: grid; gap: 12px; width: 360px; padding: 24px; border-radius: 18px; background: #f5f5f7; color: #1d1d1f; box-shadow: 0 4px 20px rgba(0,0,0,.08); transition: transform .3s ease, box-shadow .3s ease; }
+.card:hover { transform: translateY(-2px); }
+.hero-img { width: 64px; height: 64px; image-rendering: pixelated; }
+.badge { width: 24px; height: 24px; background: url(img/badge.svg) center / cover no-repeat; }
+.remote { width: 32px; height: 32px; }
+.title { font-family: "Demo", -apple-system, sans-serif; font-size: 28px; font-weight: 600; margin: 0; letter-spacing: -0.02em; }
+.title::before { content: "★ "; color: #bf4800; }
+.desc { margin: 0; font-size: 17px; line-height: 1.47; color: #6e6e73; }
+.more { color: #06c; text-decoration: none; }
+.cta { justify-self: start; padding: 8px 18px; border: 0; border-radius: 980px; background: #0071e3; color: #fff; font-size: 15px; cursor: pointer; transition: background-color .2s linear; }
+.cta:hover { background: #0077ed; }
+.spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #06c; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes unused-kf { from { opacity: 0; } }
+@media (max-width: 600px) { .card { width: auto; } }
