@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-21
+
+### Added
+
+- **AI prompt:** a new section in the Inspect tab. After you select an element, "Generate AI prompt" builds a prompt that tells an AI coding assistant to rebuild the element exactly as it is on the page, and copies it. The prompt covers page context (viewport, position, placement), content (text, links, asset URLs), anatomy, design tokens, layout, typography, appearance, behaviour, interactive states, accessibility checks (contrast, accessible name, `tabindex`, missing `alt`) and the element's HTML, CSS and Tailwind.
+- Captures record the page viewport size.
+
+### Fixed
+
+- **Clone width:** a downloaded clone no longer keeps the width the page had next to the side panel. Cloning waits for the page to widen once the side panel closes, and whole-page clones are fluid: they fill the window they are opened in instead of keeping fixed pixel widths, and centred content stays centred.
+
 ## [0.0.2] - 2026-12-20
 
 ### Changed
