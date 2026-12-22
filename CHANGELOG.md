@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-22
+
+### Fixed
+
+- **Scrolling:** cloned pages can always be scrolled. Pages that turn off scrolling on `<body>` and scroll `<html>` instead, or that were cloned while a popup had locked scrolling, no longer produce a stuck clone.
+- **Hover colors:** hover and focus styles meant for scrollbars or input placeholders are no longer applied to every element, in page clones and single-element captures.
+
 ## [0.0.4] - 2026-12-22
 
 ### Changed
