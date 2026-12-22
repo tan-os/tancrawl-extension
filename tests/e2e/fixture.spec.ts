@@ -283,6 +283,20 @@ test("clone keeps hosted fonts, rem sizes and fluid layout, and is named after t
   const clone = await h.context.newPage();
   await clone.goto(`file://${join(dir, "index.html")}`);
   expect(await clone.evaluate(boxes)).toEqual(await page.evaluate(boxes));
+  // Hover rules reach their own elements only, not scrollbar rules on everything.
+  await clone.bringToFront();
+  await clone.locator(".btn").hover();
+  const hovered = await clone.locator(".btn").evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  expect(hovered).toEqual(["rgb(0, 128, 0)", "rgba(0, 0, 0, 0)"]);
+  // The page's <body> is overflow:hidden; the clone still scrolls to the end.
+  await clone.bringToFront();
+  await clone.mouse.move(400, 400);
+  await clone.mouse.wheel(0, 600);
+  await expect.poll(() => clone.evaluate(() => scrollY)).toBe(600);
+  await clone.keyboard.press("End");
+  await expect.poll(() => clone.evaluate(() => innerHeight + scrollY)).toBeGreaterThan(3000);
+  expect(await clone.evaluate(() => (scrollTo(500, 0), scrollX))).toBe(0);
+  await clone.evaluate(() => scrollTo(0, 0));
   for (const p of [page, clone]) await p.setViewportSize({ width: 1800, height: 900 });
   await page.reload();
   expect(await clone.evaluate(boxes)).toEqual(await page.evaluate(boxes));

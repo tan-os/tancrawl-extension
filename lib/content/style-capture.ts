@@ -419,6 +419,32 @@ export function generateComputedCss(
 const px = (v: string | undefined) => parseFloat(v ?? "") || 0;
 
 /**
+ * Keep a whole-page clone scrollable. On the live page <html> may own the
+ * scrolling while <body> is `overflow: hidden`, or a popup may have locked the
+ * page when it was cloned. The clone has neither that <html> nor the script
+ * that unlocks it, so the lock is lifted on the body and the export's <html>
+ * scrolls. Inline and !important: copied site rules must not lock it again.
+ * Returns the horizontal overflow the page viewport had.
+ */
+export function unlockPageScroll(body: Element, clone: Element): "hidden" | "auto" {
+  const win = body.ownerDocument.defaultView!;
+  const cs = win.getComputedStyle(body);
+  const clips = (v: string) => v === "hidden" || v === "clip";
+  const style = (clone as HTMLElement).style;
+  const set = (p: string, v: string) => style.setProperty(p, v, "important");
+  set("overflow", "visible");
+  set("height", "auto");
+  set("max-height", "none");
+  if (cs.position === "fixed" || cs.position === "absolute") {
+    // Scroll locks pin the body at minus the scroll offset.
+    set("position", "relative");
+    set("inset", "auto");
+    set("width", "auto");
+  }
+  return clips(cs.overflowX) || clips(win.getComputedStyle(body.ownerDocument.documentElement).overflowX) ? "hidden" : "auto";
+}
+
+/**
  * Rewrite fixed widths that only reflect the capture-time viewport:
  * - the page root drops its pixel width/height so it fills the window;
  * - an element that exactly fills its parent's content box becomes 100%
@@ -854,6 +880,8 @@ export function generateInteractionCss(
       const last = lastCompound(part);
       const stateMatches = [...last.matchAll(STATE_PSEUDO_RE)].map((m) => m[1]!).filter((s) => wanted.has(s));
       if (!stateMatches.length) continue;
+      // Scrollbar, placeholder and similar parts: the rule styles that part, not the element.
+      if (/::(?!before\b|after\b)[-\w]+/.test(last)) continue;
       const pseudoEl = /::?(before|after)\b/.exec(last)?.[0].replace(/^:(?!:)/, "::") ?? "";
       const { stripped } = stripStatePseudos(part);
       const selectors: string[] = [];

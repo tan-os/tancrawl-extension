@@ -13,6 +13,7 @@ import {
   selectFontFaces,
   selectKeyframes,
   tailwindSuggestions,
+  unlockPageScroll,
 } from "./style-capture";
 import { discoverAssets } from "./asset-capture";
 import { collectScripts, observeBehavior } from "./script-capture";
@@ -56,6 +57,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
   } finally {
     defaults.dispose();
   }
+  const pageOverflowX = selected === doc.body ? unlockPageScroll(selected, pairs[selectedIndex]!.clone) : undefined;
   const interactionCss = generateInteractionCss(source.rules, pairs, registry, settings.interactionStates);
   const keyframes = selectKeyframes(source.keyframes, computed.usedAnimationNames, source.rules);
   const fontFaces = selectFontFaces(source.fontFaces, computed.usedFontFamilies);
@@ -99,6 +101,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
     capturedAt: new Date().toISOString(),
     viewport: { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight },
     rootFontSize: doc.defaultView?.getComputedStyle(doc.documentElement).fontSize || undefined,
+    pageOverflowX,
     settings,
     element: {
       tagName: selected.tagName.toLowerCase(),

@@ -8,6 +8,11 @@
     <style>
       html { font-size: 10px; }
       body { margin: 0; font: 1.6rem Hosted, sans-serif; }
+      html { overflow: hidden auto; }
+      body.locked { overflow: hidden !important; height: 100vh; }
+      ::-webkit-scrollbar-thumb:hover { background: rgb(255, 0, 0); }
+      .btn:hover { color: rgb(0, 128, 0); }
+      .tall { height: 3000px; }
       a { text-decoration: none; }
       .container { max-width: 80rem; margin: 0 auto; }
       .bar { display: flex; }
@@ -16,9 +21,10 @@
       .outer { overflow: hidden; }
     </style>
   </head>
-  <body>
+  <body class="locked">
     <div class="container"><div class="bar"><a class="btn" href="/x">Request a demo</a></div><p class="fixed">Fixed width</p></div>
     <div class="outer"><div class="stage"><div class="slide">One</div><div class="slide active">Two</div></div></div>
+    <div class="tall">Tall</div>
     <script>
       const w = document.documentElement.clientWidth;
       const stage = document.querySelector(".stage");

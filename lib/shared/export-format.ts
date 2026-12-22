@@ -180,6 +180,8 @@ export function buildExportFiles(
     );
   if (capture.rootFontSize && capture.rootFontSize !== "16px")
     css.push(`/* ===== Page base font size (rem units resolve against it) ===== */\nhtml { font-size: ${capture.rootFontSize}; }`);
+  if (capture.pageOverflowX)
+    css.push(`/* ===== Page scrolling (a copied site rule must not lock it) ===== */\nhtml:root:root { overflow: ${capture.pageOverflowX} auto !important; height: auto !important; max-height: none !important; }`);
   if (options.includeComputedCss)
     css.push(`/* ===== Computed CSS (generated reconstruction) ===== */\n${capture.styles.computedCss}`);
   if (capture.styles.interactionCss)

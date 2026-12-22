@@ -66,6 +66,8 @@ export interface ElementCapture {
   viewport?: { width: number; height: number };
   /** Computed font-size of <html>, which `rem` units resolve against. Absent in older captures. */
   rootFontSize?: string;
+  /** Whole-page captures only: horizontal overflow of the page viewport. */
+  pageOverflowX?: "hidden" | "auto";
   settings: CaptureSettings;
   element: {
     tagName: string;

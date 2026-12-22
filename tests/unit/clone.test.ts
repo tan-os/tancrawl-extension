@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fluidViewportMultiples } from "../../lib/content/style-capture";
+import { captureDom } from "../../lib/content/dom-capture";
+import { createClassRegistry, fluidViewportMultiples, generateInteractionCss, unlockPageScroll } from "../../lib/content/style-capture";
 import { rangeCoversText } from "../../lib/content/remote-sheets";
 import { buildExportFiles } from "../../lib/shared/export-format";
 import { cloneFileName } from "../../lib/shared/export-runner";
 import { DEFAULT_EXPORT_OPTIONS } from "../../lib/shared/types";
-import { fakeCapture } from "./helpers";
+import { fakeCapture, settings } from "./helpers";
 
 describe("cloneFileName", () => {
   const name = (pageTitle: string, pageUrl = "https://example.test/") => cloneFileName(fakeCapture({ pageTitle, pageUrl }));
@@ -38,6 +39,32 @@ describe("clone fidelity helpers", () => {
     const other: [string, string][] = [["width", "436px"], ["transform", "matrix(1, 0, 0, 1, 0, 20)"]];
     fluidViewportMultiples(other, 1440);
     expect(other).toEqual([["width", "436px"], ["transform", "matrix(1, 0, 0, 1, 0, 20)"]]);
+  });
+  it("does not map scrollbar or placeholder states onto elements", () => {
+    document.body.innerHTML = '<div class="a"><input></div>';
+    const el = document.querySelector(".a")!;
+    const dom = captureDom(el, settings());
+    const rule = (selector: string) => ({ selector, cssText: `${selector} { color: red; }`, context: [], stylesheet: "x", statePseudo: ["hover", "focus"] });
+    const css = generateInteractionCss(
+      ["::-webkit-scrollbar-thumb:hover", ":focus::placeholder", ".a:hover::before", ".a:hover"].map(rule),
+      dom.pairs, createClassRegistry(dom.pairs, "r"), ["hover", "focus"],
+    );
+    expect(css).not.toMatch(/scrollbar|placeholder/);
+    expect(css).toContain(".r:hover::before {");
+    expect(css).toContain(".r:hover {");
+  });
+  it("lifts scroll locks from a cloned page", () => {
+    document.body.style.cssText = "overflow-x: hidden; overflow-y: hidden; position: fixed; top: -300px";
+    const clone = document.createElement("body");
+    clone.style.cssText = document.body.style.cssText;
+    expect(unlockPageScroll(document.body, clone)).toBe("hidden");
+    expect(clone.style.getPropertyValue("overflow")).toBe("visible");
+    expect(clone.style.getPropertyPriority("overflow")).toBe("important");
+    expect(clone.style.position).toBe("relative");
+    document.body.removeAttribute("style");
+    const css = (pageOverflowX?: "hidden") => String(buildExportFiles(fakeCapture({ pageOverflowX }), DEFAULT_EXPORT_OPTIONS, [], [], new Map()).files["styles.css"]);
+    expect(css("hidden")).toContain("overflow: hidden auto !important");
+    expect(css()).not.toContain("html:root");
   });
   it("exports a non-default base font size", () => {
     const css = (rootFontSize?: string) => String(buildExportFiles(fakeCapture({ rootFontSize }), DEFAULT_EXPORT_OPTIONS, [], [], new Map()).files["styles.css"]);
