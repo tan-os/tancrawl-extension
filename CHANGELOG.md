@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-22
+
+### Changed
+
+- **Clone file name:** clones download as the page title plus `.tancrawl`, for example `Apple.tancrawl.zip`. Characters not allowed in file names become `-`, and pages without a title use the site's address. Single-element downloads keep their names.
+
+### Fixed
+
+- **Fonts in clones:** fonts from cross-origin stylesheets such as Google Fonts are now included when the server allows cross-origin reads (CORS). Stylesheets that don't allow it are still left unread and reported.
+- **Text sizes:** exports keep the page's base font size, so `rem` sizes are no longer too large or too small.
+- **Layout:** clones keep the site's own automatic and percentage sizes, so buttons and menus no longer clip or wrap, centred sections stay centred, and full-width sliders fill wider windows.
+- **Links:** links the site shows without an underline no longer gain one.
+- **Scroll animations:** cloning waits for scroll-triggered animations to finish before capturing.
+
 ## [0.0.3] - 2026-12-21
 
 ### Added
