@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-22
+
 ### Added
 
 - **Lighthouse tab, this page:** audits the open page without leaving the browser, including local and logged-in pages. It measures loading, layout shift and blocking time, and runs more than 50 checks for performance, accessibility, best practices and SEO. It shows how many checks passed, not an official Lighthouse score.
