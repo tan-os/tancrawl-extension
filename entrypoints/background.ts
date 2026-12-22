@@ -70,14 +70,14 @@ async function stop(tabId: number): Promise<Response> {
   return { ok: true };
 }
 
-/** Inject (if needed) and read the page-wide overview for the Assets and Styles tabs. */
-async function pageInfo(tabId: number): Promise<Response<unknown>> {
+/** Inject the inspector if needed, then ask it to read or act on the page. */
+async function askPage(tabId: number, msg: ContentRequest): Promise<Response<unknown>> {
   const tab = await chrome.tabs.get(tabId);
   const reason = restrictedPageReason(tab.url ?? tab.pendingUrl);
   if (reason) return { ok: false, error: reason };
   try {
     await ensureInjected(tabId);
-    return (await sendToTab(tabId, { type: "wec/content/page-info" })) as Response<unknown>;
+    return (await sendToTab(tabId, msg)) as Response<unknown>;
   } catch (e) {
     return {
       ok: false,
@@ -177,7 +177,11 @@ export default defineBackground({
           case "wec/get-state":
             return { ok: true, data: undefined };
           case "wec/page-info":
-            return (await pageInfo(msg.tabId)) as Response;
+            return (await askPage(msg.tabId, { type: "wec/content/page-info" })) as Response;
+          case "wec/audit":
+            return (await askPage(msg.tabId, { type: "wec/content/audit" })) as Response;
+          case "wec/locate":
+            return (await askPage(msg.tabId, { type: "wec/content/locate", selector: msg.selector, inspect: msg.inspect, settings: await getSettings() })) as Response;
           case "wec/float":
             return float(msg.tabId, msg.action);
           case "wec/dock":

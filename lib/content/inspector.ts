@@ -11,6 +11,8 @@ import { Overlay, type ToolbarAction } from "./overlay";
 import { SelectionPath, hitTest } from "./selection";
 import { FloatingPanel } from "./floating";
 import { collectPageInfo } from "./page-info";
+import { auditPage } from "./audit";
+import { findElement, highlight } from "./locate";
 import { loadRemoteSheets, type RemoteSheets } from "./remote-sheets";
 
 declare global {
@@ -443,6 +445,26 @@ class Inspector {
           reply({ ok: false, error: `Could not read the page: ${e instanceof Error ? e.message : String(e)}` });
         }
         return false;
+      case "wec/content/audit":
+        auditPage(document, window).then(
+          (data) => reply({ ok: true, data }),
+          (e: unknown) => reply({ ok: false, error: `Could not audit the page: ${e instanceof Error ? e.message : String(e)}` }),
+        );
+        return true;
+      case "wec/content/locate": {
+        const el = findElement(document, msg.selector);
+        if (!el) {
+          reply({ ok: false, error: "This element isn't on the page right now. It may have changed since the report." });
+          return false;
+        }
+        if (msg.inspect) {
+          el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+          this.start(msg.settings);
+          this.path.reset();
+          this.select(el);
+        } else highlight(el);
+        break;
+      }
       case "wec/content/float":
         this.float(msg.src);
         break;

@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Lighthouse tab, this page:** audits the open page without leaving the browser, including local and logged-in pages. It measures loading, layout shift and blocking time, and runs more than 50 checks for performance, accessibility, best practices and SEO. It shows how many checks passed, not an official Lighthouse score.
+- **Lighthouse tab, official Lighthouse:** runs Google's PageSpeed Insights for mobile or desktop, with scores, metrics, real-visitor data, the loading filmstrip and score history. Needs your own free Google API key. You can also import a Lighthouse report saved as JSON.
+- **Working with results:** show a reported element on the page or open it in the Inspect tab, copy an AI prompt that fixes one issue or all of them, and export the report as a web page, JSON, Markdown or CSV.
+
 ## [0.0.5] - 2026-12-22
 
 ### Fixed

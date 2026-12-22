@@ -81,9 +81,9 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
 | `entrypoints/background.ts` | Service worker: opens the side panel on toolbar click, injects the inspector, pops the panel out to float, stores captures, commands |
 | `entrypoints/inspector.content.ts` | Runtime-registered content script (`content-scripts/inspector.js`), injected only on demand |
 | `entrypoints/sidepanel/` | HTML and React mount point (used by the side panel and the floating panel) |
-| `lib/content/` | Hover overlay, floating panel, selection, page overview (assets/colors/type/metadata), DOM/style/asset/animation capture |
-| `lib/shared/` | Message types, sanitization, export (ZIP/clipboard), code formats, IndexedDB capture store |
-| `ui/` | Panel React components (Inspect, Clone, Styles, Assets, Settings) |
+| `lib/content/` | Hover overlay, floating panel, selection, page overview (assets/colors/type/metadata), DOM/style/asset/animation capture, on-page audit |
+| `lib/shared/` | Message types, sanitization, export (ZIP/clipboard), code formats, IndexedDB capture store, Lighthouse reports and PageSpeed client |
+| `ui/` | Panel React components (Inspect, Clone, Styles, Assets, Lighthouse, Settings) |
 | `assets/ui.css` | Shared UI styles (light theme) |
 
 ## Features
@@ -96,13 +96,17 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
   - code tabs for CSS, Tailwind, SCSS, JSX, HTML, HTML+CSS and DESIGN.md
 - Parent/child navigation, copy element (HTML + CSS) to the clipboard, element screenshot and ZIP export.
 - Clone tab: downloads the full page in one click and can scroll first to load lazy content. From the side panel it first pops out to the floating window so the page is captured at its full width.
-- The panel has four tabs: Inspect, Clone, Styles and Assets (plus Settings). The selected element is downloaded as a ZIP from the element header.
+- The panel has five tabs: Inspect, Clone, Styles, Assets and Lighthouse (plus Settings). The selected element is downloaded as a ZIP from the element header.
 - Assets tab: every image, SVG (including inline `<svg>`), icon, font, video and audio file on the page, from the DOM, computed CSS, readable stylesheets, `<head>` tags and the network log. Grouped into sections by type, three cards per row. Hovering a card swaps its name for download, open-in-new-tab and copy-URL icons. Each section, and the whole page, has a "Download all". A search box filters by name or URL.
 - Styles tab:
   - Colors: a five-column swatch grid, most used first; hover a swatch to copy its hex. **Export palette** downloads every color as CSS variables, SCSS, JSON, Tailwind colors or a plain hex list.
   - Typography: each font family with its weights, plus a download button for the family's font files (from readable `@font-face` rules, else matched by file name; system fonts are labelled). The type scale is a compact list; click a row to copy its CSS. Check a font's license before reusing it.
   - Page metadata: compact title, description, URL, language, viewport, theme color, favicon and counts, with Open Graph/Twitter tags collapsed.
   - The selected element's CSS is below.
+- Lighthouse tab:
+  - **This page** audits the open page locally, including localhost and logged-in pages: Core Web Vitals and other timings, page weight, and checks for performance, accessibility, best practices and SEO. It shows checks passed, not Lighthouse scores. It also asks the site itself, without cookies, for the page's headers, `robots.txt` and sitemap.
+  - **Official Lighthouse** runs Lighthouse on Google's servers through the PageSpeed Insights API: mobile or desktop, category choice, scores, metrics, real-visitor (CrUX) data, filmstrip and the last 20 runs per page. It needs your own free [API key](https://developers.google.com/speed/docs/insights/v5/get-started#APIKey). A Lighthouse report saved as JSON from Chrome's developer tools can be imported instead.
+  - Every reported element can be shown on the page or opened in the Inspect tab. Copy an AI fix prompt for one issue or all of them, or export as HTML, JSON, Markdown or CSV.
 - No capture size limits: very large pages can take a while to capture and export.
 - Exports are sanitized:
   - inline handlers, `<script>`, `javascript:` URLs, cookies, auth headers and web storage are never included
@@ -114,6 +118,10 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
 `activeTab`, `scripting`, `storage`, `downloads`, `sidePanel`, `clipboardWrite`. The shipped build does **not** request `<all_urls>` or any host permissions.
 
 `sidepanel.html` is listed in `web_accessible_resources` so the floating window can show it inside the inspected tab. That makes this one page loadable by websites (they could detect that the extension is installed), but it grants no access to any site.
+
+### What the Lighthouse tab sends
+
+Nothing is sent to Google until you click **Run Lighthouse**. That sends the address shown above the button, without its `#fragment` or, unless you tick the box, its `?query`, along with your API key in a request header. The key and score history are kept in `chrome.storage.local` and are never included in exports or prompts.
 
 ## Contributing
 
@@ -134,4 +142,5 @@ pnpm test:e2e        # builds, then runs Playwright against the unpacked extensi
 
 - Cross-origin stylesheets without CORS cannot be read through CSSOM. The export relies on computed styles and reports the stylesheets it could not read.
 - Closed shadow roots, canvas/WebGL drawing state, cross-origin iframes and DRM media cannot be captured.
+- The on-page audit can't measure unused code, console errors or simulated slow networks, and it counts what has loaded so far. Browser cache and the side panel's width affect its results. Use an official run for comparable scores.
 - Script-driven behaviour is not reproduced. Only script references and animation data are exported.

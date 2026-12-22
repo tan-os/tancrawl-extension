@@ -35,8 +35,8 @@ export function SettingsTab({ settings, onChange }: { settings: CaptureSettings;
       <button onClick={() => onChange(DEFAULT_SETTINGS)}>Reset to defaults</button>
       <h2>Permissions</h2>
       <p className="muted">
-        activeTab + scripting inject the inspector only into the tab you open the extension on; storage keeps settings and the last capture;
-        downloads saves ZIP exports and assets; sidePanel shows this panel; clipboardWrite supports copy actions.
+        activeTab + scripting inject the inspector only into the tab you open the extension on; storage keeps settings, the last capture, Lighthouse scores and your PageSpeed API key on this computer;
+        downloads saves ZIP exports, assets and reports; sidePanel shows this panel; clipboardWrite supports copy actions.
       </p>
     </div>
   );

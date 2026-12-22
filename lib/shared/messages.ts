@@ -11,6 +11,8 @@ export type BackgroundRequest =
   | { type: "wec/toggle"; tabId: number }
   | { type: "wec/get-state"; tabId: number }
   | { type: "wec/page-info"; tabId: number }
+  | { type: "wec/audit"; tabId: number }
+  | { type: "wec/locate"; tabId: number; selector: string; inspect: boolean }
   | { type: "wec/float"; tabId: number; action?: FloatAction }
   | { type: "wec/dock"; tabId: number };
 
@@ -30,6 +32,8 @@ export type ContentRequest =
   | { type: "wec/content/capture-page"; settings: CaptureSettings; warm: boolean }
   | { type: "wec/content/fetch-asset"; url: string; maxBytes: number }
   | { type: "wec/content/page-info" }
+  | { type: "wec/content/audit" }
+  | { type: "wec/content/locate"; selector: string; inspect: boolean; settings: CaptureSettings }
   | { type: "wec/content/float"; src: string }
   | { type: "wec/content/unfloat" };
 
@@ -53,7 +57,7 @@ export interface ShotRect {
   dpr: number;
 }
 
-const BACKGROUND_TYPES = new Set(["wec/start", "wec/stop", "wec/toggle", "wec/get-state", "wec/page-info", "wec/float", "wec/dock"]);
+const BACKGROUND_TYPES = new Set(["wec/start", "wec/stop", "wec/toggle", "wec/get-state", "wec/page-info", "wec/audit", "wec/locate", "wec/float", "wec/dock"]);
 const CONTENT_TYPES = new Set([
   "wec/content/start",
   "wec/content/stop",
@@ -69,6 +73,8 @@ const CONTENT_TYPES = new Set([
   "wec/content/capture-page",
   "wec/content/fetch-asset",
   "wec/content/page-info",
+  "wec/content/audit",
+  "wec/content/locate",
   "wec/content/float",
   "wec/content/unfloat",
 ]);
@@ -91,8 +97,11 @@ function isSettings(v: unknown): v is CaptureSettings {
   );
 }
 
+const isSelector = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length < 4096;
+
 export function isBackgroundRequest(m: unknown): m is BackgroundRequest {
   if (!isObject(m) || typeof m.type !== "string" || !BACKGROUND_TYPES.has(m.type) || !Number.isInteger(m.tabId)) return false;
+  if (m.type === "wec/locate") return isSelector(m.selector) && typeof m.inspect === "boolean";
   if (m.type === "wec/float") return m.action === undefined || m.action === "clone" || m.action === "clone-cold";
   return true;
 }
@@ -105,6 +114,8 @@ export function isContentRequest(m: unknown): m is ContentRequest {
       return isSettings(m.settings);
     case "wec/content/capture-page":
       return isSettings(m.settings) && typeof m.warm === "boolean";
+    case "wec/content/locate":
+      return isSelector(m.selector) && typeof m.inspect === "boolean" && isSettings(m.settings);
     case "wec/content/fetch-asset":
       return typeof m.url === "string" && m.url.length < 8192 && typeof m.maxBytes === "number";
     case "wec/content/float":

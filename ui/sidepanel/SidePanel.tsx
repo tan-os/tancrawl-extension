@@ -17,9 +17,10 @@ import { CloneTab, type CloneResult } from "./tabs/CloneTab";
 import { Icon } from "./icons";
 import { StylesTab } from "./tabs/StylesTab";
 import { AssetsTab } from "./tabs/AssetsTab";
+import { LighthouseTab } from "./tabs/LighthouseTab";
 import { SettingsTab } from "./tabs/SettingsTab";
 
-const TABS = ["inspect", "clone", "styles", "assets"] as const;
+const TABS = ["inspect", "clone", "styles", "assets", "lighthouse"] as const;
 type TabName = (typeof TABS)[number] | "settings";
 
 type Notice = { kind: "ok" | "warn" | "err"; text: string } | null;
@@ -57,6 +58,8 @@ export function SidePanel() {
   const pageInfo = current?.info ?? null;
   const pageLoading = !!current?.loading;
   const pageError = current?.error ?? null;
+  // Mounted on first use, then kept so reports survive switching tabs.
+  const [lighthouseUsed, setLighthouseUsed] = useState(false);
   const autoCloneRef = useRef(false);
 
   // Accept a capture; reset export choices when it is a new one.
@@ -136,6 +139,7 @@ export function SidePanel() {
 
   const openTab = (t: TabName) => {
     setTab(t);
+    if (t === "lighthouse") setLighthouseUsed(true);
     if ((t === "assets" || t === "styles") && !pageInfo && !pageLoading) void loadPageInfo();
   };
 
@@ -383,7 +387,7 @@ export function SidePanel() {
           <StylesTab info={pageInfo} loading={pageLoading} error={pageError} onReload={loadPageInfo} capture={capture} onCopy={copy} onNotice={(kind, text) => setNotice({ kind, text })} />
         ) : tab === "assets" ? (
           <AssetsTab info={pageInfo} loading={pageLoading} error={pageError} onReload={loadPageInfo} onCopy={copy} onNotice={(kind, text) => setNotice({ kind, text })} />
-        ) : !capture ? (
+        ) : tab === "lighthouse" ? null : !capture ? (
           <div className="empty">
             <h2>No element captured for this tab yet.</h2>
             <p>Start inspecting, hover the page to see each element's font, colors and spacing, then click to capture it. ↑/↓ move to the parent or child; Esc stops.</p>
@@ -391,6 +395,9 @@ export function SidePanel() {
           </div>
         ) : (
           <InspectTab capture={capture} onCopy={copy} notes={options.interactionNotes} onOpenTab={openTab} />
+        )}
+        {lighthouseUsed && tabId !== undefined && (
+          <LighthouseTab tabId={tabId} hidden={tab !== "lighthouse"} onCopy={copy} onNotice={(n) => setNotice(n)} onInspect={() => openTab("inspect")} />
         )}
       </main>
       <footer className="statusbar">
