@@ -178,6 +178,8 @@ export function buildExportFiles(
     css.push(
       `/* ===== Source CSS =====\n   Accessible stylesheet rules that matched the captured element, copied with their\n   original selectors and at-rule context. */\n${capture.styles.sourceCss.join("\n\n")}`,
     );
+  if (capture.rootFontSize && capture.rootFontSize !== "16px")
+    css.push(`/* ===== Page base font size (rem units resolve against it) ===== */\nhtml { font-size: ${capture.rootFontSize}; }`);
   if (options.includeComputedCss)
     css.push(`/* ===== Computed CSS (generated reconstruction) ===== */\n${capture.styles.computedCss}`);
   if (capture.styles.interactionCss)

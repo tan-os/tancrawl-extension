@@ -3,6 +3,7 @@
 import type { CaptureSettings, InteractionState, SourceRule } from "../shared/types";
 import { absolutizeCssUrls, escapeComment } from "../shared/sanitization";
 import type { NodePair } from "./dom-capture";
+import { rangeCoversText, type RemoteSheets } from "./remote-sheets";
 
 // ---------------------------------------------------------------------------
 // Property tables
@@ -124,7 +125,9 @@ export class DefaultStyles {
   get(el: Element): StyleLookup {
     const ns = el.namespaceURI ?? "";
     const tag = el.localName;
-    const key = `${ns}|${tag}`;
+    // Links are only underlined and coloured by the browser when they have an href.
+    const isLink = (tag === "a" || tag === "area") && el.hasAttribute("href");
+    const key = `${ns}|${tag}${isLink ? "|link" : ""}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
     const doc = this.ensure();
@@ -139,6 +142,7 @@ export class DefaultStyles {
       } else {
         probe = ns && ns !== "http://www.w3.org/1999/xhtml" ? doc.createElementNS(ns, tag) : doc.createElement(tag);
       }
+      if (isLink) probe.setAttribute("href", "#");
       holder.appendChild(probe);
       // Probes stay attached so their live computed style can be read lazily.
       const cs = doc.defaultView!.getComputedStyle(probe);
@@ -213,6 +217,19 @@ function shouldIncludeSize(el: Element, cs: CSSStyleDeclaration, parentCs: CSSSt
   if (/inline-(block|flex|grid)|table-cell/.test(cs.display)) return true;
   if (cs.backgroundImage && cs.backgroundImage !== "none" && el.childElementCount === 0) return true;
   return false;
+}
+
+/** The value before layout (`auto`, `50%`, …), where the browser exposes it. */
+function specified(el: Element, prop: string): string | undefined {
+  if (typeof el.computedStyleMap !== "function") return undefined;
+  return el.computedStyleMap().get(prop)?.toString();
+}
+
+/** The site set this size itself, rather than leaving it to layout. */
+function hasExplicitSize(el: Element, cs: CSSStyleDeclaration, prop: string): boolean {
+  if (cs.display === "inline" || cs.display === "contents") return false;
+  const v = specified(el, prop);
+  return v !== undefined && v !== "auto";
 }
 
 type Decls = [string, string, string?][]; // [prop, value, comment]
@@ -299,7 +316,7 @@ export function generateComputedCss(
     warnings.push(`Only the first ${limit} of ${pairs.length} elements received generated styles (maxStyledNodes).`);
 
   for (let i = 0; i < pairs.length && i < limit; i++) {
-    const { orig } = pairs[i]!;
+    const { orig, clone } = pairs[i]!;
     const tag = orig.localName;
     if (SKIP_STYLE_TAGS.has(tag)) continue;
     const isRoot = i === 0;
@@ -323,7 +340,7 @@ export function generateComputedCss(
       for (const p of props) {
         const v = cs.getPropertyValue(p);
         if (!v) continue;
-        if (SIZE_PROPERTIES.has(p) && (!includeSize || isSvgChild)) continue;
+        if (SIZE_PROPERTIES.has(p) && (isSvgChild || (!includeSize && !hasExplicitSize(orig, cs, p)))) continue;
         let include: boolean;
         if (settings.includeAllComputed) include = true;
         else if (isRoot) include = ROOT_TYPOGRAPHY.includes(p) || v !== def.get(p);
@@ -348,7 +365,12 @@ export function generateComputedCss(
       }
     }
 
-    if (fluid && cs.display !== "none") makeFluid(decls, orig, cs, parentEl, parentCs, isRoot);
+    if (fluid && cs.display !== "none") {
+      makeFluid(decls, orig, cs, parentEl, parentCs, isRoot);
+      // Inline pixel values set by sliders would win over the fluid rule.
+      const inline = (clone as HTMLElement).style as CSSStyleDeclaration | undefined;
+      for (const [p, v] of decls) if (v.includes("vw") && inline?.getPropertyValue(p)) inline.setProperty(p, v);
+    }
 
     for (const f of cs.fontFamily.split(",")) usedFontFamilies.add(f.trim().replace(/^["']|["']$/g, "").toLowerCase());
     if (cs.animationName && cs.animationName !== "none")
@@ -372,6 +394,7 @@ export function generateComputedCss(
           if (SIZE_PROPERTIES.has(p) && v === "auto") continue;
           pdecls.push([p, v]);
         }
+        if (fluid) makePseudoFluid(pdecls, orig, cs, pcs);
         if (pcs.animationName && pcs.animationName !== "none")
           pcs.animationName.split(",").forEach((n) => usedAnimationNames.add(n.trim()));
         pseudoRules.push(renderRule(`${registry.selectorFor(i)}${pseudo}`, compress(pdecls)));
@@ -424,6 +447,12 @@ export function makeFluid(
   }
   if (!(el instanceof HTMLElement)) return;
   fluidGridColumns(decls, el, cs);
+  fluidViewportMultiples(decls, el.ownerDocument.documentElement.clientWidth);
+  if (typeof el.computedStyleMap === "function") {
+    restoreSpecified(decls, el, cs);
+    return;
+  }
+  // No access to pre-layout values: infer them from the measured geometry.
   const containing =
     cs.position === "fixed"
       ? el.ownerDocument.documentElement.clientWidth
@@ -468,6 +497,81 @@ export function makeFluid(
   }
   if (ml + mr > 1 || Math.abs(el.offsetWidth - inner) > 1) return;
   decls[w] = ["width", full];
+}
+
+/**
+ * Put back the values the site specified where layout replaced them with
+ * pixels: `auto` margins and sizes, and percentages.
+ */
+function restoreSpecified(decls: Decls, el: HTMLElement, cs: CSSStyleDeclaration): void {
+  const at = (p: string) => decls.findIndex(([k]) => k === p);
+  const set = (p: string, v: string) => {
+    const k = at(p);
+    if (k >= 0) decls[k] = [p, v];
+    else decls.push([p, v]);
+  };
+  // Written out as `auto` rather than removed, so no copied source rule applies instead.
+  const auto = (p: string) => {
+    const k = at(p);
+    if (k >= 0) decls[k] = [p, "auto"];
+  };
+  const outOfFlow = cs.position === "absolute" || cs.position === "fixed";
+  const replaced = REPLACED_TAGS.has(el.localName);
+
+  for (const p of ["margin-left", "margin-right"]) {
+    const v = specified(el, p);
+    // Also when it resolved to 0: in a wider window it would not.
+    if (v === "auto" ? !cs.display.startsWith("inline") : v?.includes("%")) set(p, v!);
+  }
+  if (cs.position !== "static")
+    for (const p of ["left", "right", "top", "bottom"]) {
+      const v = specified(el, p);
+      if (v === "auto") auto(p);
+      else if (v?.includes("%") && (outOfFlow || p === "left" || p === "right")) set(p, v);
+    }
+
+  const width = specified(el, "width");
+  const height = specified(el, "height");
+  if (width?.includes("%")) {
+    set("width", width);
+    // Keep the image's proportions as its width follows the window.
+    if (el instanceof HTMLImageElement && height === "auto" && el.naturalWidth > 0) set("height", "auto");
+  } else if (width === "auto" && !replaced) auto("width");
+  if (!replaced && height === "auto") auto("height");
+  else if (outOfFlow && height?.includes("%")) set("height", height);
+}
+
+/**
+ * Script-driven sliders size slides and offsets in whole viewport widths
+ * (1440px, 10080px, translateX(-4320px)). Express those in vw.
+ */
+export function fluidViewportMultiples(decls: Decls, viewport: number): void {
+  if (viewport <= 0) return;
+  const multiple = (v: number): number | null => {
+    const n = Math.round(v / viewport);
+    return n !== 0 && Math.abs(v - n * viewport) <= 1 ? n : null;
+  };
+  decls.forEach(([p, v], i) => {
+    if (p === "width" && /^[\d.]+px$/.test(v)) {
+      const n = multiple(px(v));
+      if (n) decls[i] = [p, `${n * 100}vw`];
+    } else if (p === "transform") {
+      const m = v.match(/^matrix\(1, 0, 0, 1, (-?[\d.]+), (-?[\d.]+)\)$/);
+      const n = m && multiple(parseFloat(m[1]!));
+      if (n) decls[i] = [p, `translate(${n * 100}vw, ${m[2]}px)`];
+    }
+  });
+}
+
+/** Overlay pseudo-elements covering their element keep covering it. */
+function makePseudoFluid(decls: Decls, el: Element, cs: CSSStyleDeclaration, pcs: CSSStyleDeclaration): void {
+  if (pcs.position !== "absolute" || cs.position === "static" || pcs.boxSizing !== "border-box" && px(pcs.paddingLeft) + px(pcs.paddingRight) > 0) return;
+  const cover = (size: "width" | "height", a: string, b: string, box: number) => {
+    const k = decls.findIndex(([p]) => p === size);
+    if (k >= 0 && box > 0 && Math.abs(px(a)) <= 1 && Math.abs(px(b)) <= 1 && Math.abs(px(decls[k]![1]) - box) <= 1) decls[k] = [size, "100%"];
+  };
+  cover("width", pcs.left, pcs.right, el.clientWidth);
+  cover("height", pcs.top, pcs.bottom, el.clientHeight);
 }
 
 /**
@@ -568,6 +672,7 @@ export function collectSourceRules(
   selected: Element,
   ancestors: Element[],
   maxRules: number,
+  remoteSheets: RemoteSheets = new Map(),
 ): SourceCollection {
   const rules: SourceRule[] = [];
   const keyframes = new Map<string, string>();
@@ -586,7 +691,14 @@ export function collectSourceRules(
     }
   };
 
-  const walk = (list: CSSRuleList, context: string[], label: string, base: string) => {
+  let pageText: string | null = null;
+  const walkRemote = (href: string, context: string[]) => {
+    const remote = remoteSheets.get(href);
+    if (remote) walk(remote.cssRules, context, href, href, true);
+    else inaccessible.push(href);
+  };
+
+  const walk = (list: CSSRuleList, context: string[], label: string, base: string, remote = false) => {
     for (const rule of Array.from(list)) {
       if (++scanned > maxRules) {
         truncated = true;
@@ -615,17 +727,20 @@ export function collectSourceRules(
         keyframes.set(rule.name, absolutizeCssUrls(rule.cssText, base));
       } else if (typeof CSSFontFaceRule !== "undefined" && rule instanceof CSSFontFaceRule) {
         const family = rule.style.getPropertyValue("font-family").replace(/^["']|["']$/g, "").trim().toLowerCase();
+        // Hosted font CSS lists every script's subset; keep those this content uses.
+        const range = remote ? rule.style.getPropertyValue("unicode-range") : "";
+        if (range && !rangeCoversText(range, (pageText ??= selected.textContent ?? ""))) continue;
         fontFaces.push({ family, cssText: absolutizeCssUrls(rule.cssText, base) });
       } else if (typeof CSSImportRule !== "undefined" && rule instanceof CSSImportRule) {
         try {
           if (rule.styleSheet) walk(rule.styleSheet.cssRules, context, rule.styleSheet.href ?? label, rule.styleSheet.href ?? base);
         } catch {
-          inaccessible.push(rule.href);
+          walkRemote(new URL(rule.href, base).href, context);
         }
       } else if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) {
         const text = rule.cssText;
         const prelude = text.slice(0, text.indexOf("{")).trim();
-        walk((rule as CSSGroupingRule).cssRules, [...context, prelude], label, base);
+        walk((rule as CSSGroupingRule).cssRules, [...context, prelude], label, base, remote);
       }
       if (truncated) return;
     }
@@ -637,7 +752,7 @@ export function collectSourceRules(
     try {
       list = sheet.cssRules;
     } catch {
-      inaccessible.push(sheet.href ?? sheetLabel(sheet));
+      if (!sheet.disabled) walkRemote(sheet.href ?? sheetLabel(sheet), []);
       continue;
     }
     if (sheet.disabled) continue;

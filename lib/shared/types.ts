@@ -64,6 +64,8 @@ export interface ElementCapture {
   capturedAt: string;
   /** Page viewport (CSS px) the element was laid out in. Absent in older captures. */
   viewport?: { width: number; height: number };
+  /** Computed font-size of <html>, which `rem` units resolve against. Absent in older captures. */
+  rootFontSize?: string;
   settings: CaptureSettings;
   element: {
     tagName: string;

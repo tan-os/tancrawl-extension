@@ -17,6 +17,7 @@ import {
 import { discoverAssets } from "./asset-capture";
 import { collectScripts, observeBehavior } from "./script-capture";
 import { captureAnimations } from "./animation-capture";
+import type { RemoteSheets } from "./remote-sheets";
 import { summarizeStyle } from "./style-summary";
 
 export function randomId(): string {
@@ -25,7 +26,7 @@ export function randomId(): string {
   return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
 }
 
-export function captureElement(selected: Element, settings: CaptureSettings, mount: Node & ParentNode): ElementCapture {
+export function captureElement(selected: Element, settings: CaptureSettings, mount: Node & ParentNode, remoteSheets: RemoteSheets = new Map()): ElementCapture {
   const doc = selected.ownerDocument;
   const pageUrl = doc.URL;
   const id = randomId();
@@ -42,7 +43,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
   };
 
   // Source rules first: custom properties and keyframes depend on them.
-  const source = collectSourceRules(doc, selected, ancestors, settings.limits.maxRulesScanned);
+  const source = collectSourceRules(doc, selected, ancestors, settings.limits.maxRulesScanned, remoteSheets);
   const customProperties = collectCustomProperties(
     selected,
     source.rules.map((r) => r.cssText),
@@ -97,6 +98,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
     pageTitle: doc.title,
     capturedAt: new Date().toISOString(),
     viewport: { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight },
+    rootFontSize: doc.defaultView?.getComputedStyle(doc.documentElement).fontSize || undefined,
     settings,
     element: {
       tagName: selected.tagName.toLowerCase(),

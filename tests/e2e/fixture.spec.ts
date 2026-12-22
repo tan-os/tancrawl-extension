@@ -256,6 +256,39 @@ test("Clone tab pops out to the floating panel and clones the page at full width
   await page.close();
 });
 
+test("clone keeps hosted fonts, rem sizes and fluid layout, and is named after the page", async () => {
+  const page = await h.context.newPage();
+  await page.goto(`${s.origin}/theme.html`);
+  const panel = await openSidePanel(h, await tabIdFor(h, page));
+  await panel.getByRole("tab", { name: "Clone" }).click();
+  const [download] = await Promise.all([anyDownload([page, panel], 60_000), panel.getByRole("button", { name: "Download Code" }).click()]);
+  const frame = await floatingFrame(page);
+  await expect(frame.getByRole("status")).toContainText("Saved Theme - Fluid - demo page.tancrawl.zip");
+  const dir = join(OUT_DIR, "fixture", "theme");
+  const { zip } = await unzipTo((await import("node:fs")).readFileSync(await download.path()), dir);
+  const css = await zip.file("element-capture/styles.css")!.async("string");
+  // Readable through CORS, limited to the subset the text uses.
+  expect(css).toContain("latin.woff2");
+  expect(css).not.toContain("cyrillic.woff2");
+  // A server without CORS headers stays unread.
+  const meta = JSON.parse(await zip.file("element-capture/capture-metadata.json")!.async("string"));
+  expect(meta.inaccessibleStylesheets).toEqual([`${s.remote}/box.css`]);
+  // Same geometry as the live page, at the capture width and in a wider window.
+  const boxes = () =>
+    [".container", ".btn", ".fixed", ".active"].map((q) => {
+      const e = document.querySelector(q)!;
+      const r = e.getBoundingClientRect();
+      return [q, Math.round(r.x), Math.round(r.width), Math.round(r.height), getComputedStyle(e).textDecorationLine];
+    });
+  const clone = await h.context.newPage();
+  await clone.goto(`file://${join(dir, "index.html")}`);
+  expect(await clone.evaluate(boxes)).toEqual(await page.evaluate(boxes));
+  for (const p of [page, clone]) await p.setViewportSize({ width: 1800, height: 900 });
+  await page.reload();
+  expect(await clone.evaluate(boxes)).toEqual(await page.evaluate(boxes));
+  for (const p of [clone, panel, page]) await p.close();
+});
+
 test("Assets and Styles tabs show the whole page; removed tabs and limits are gone", async () => {
   const page = await h.context.newPage();
   await page.goto(`${s.origin}/sample.html`);

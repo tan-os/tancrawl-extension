@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Theme | Fluid: demo page</title>
+    <link rel="stylesheet" href="{{REMOTE}}/cors-fonts.css" />
+    <link rel="stylesheet" href="{{REMOTE}}/box.css" />
+    <style>
+      html { font-size: 10px; }
+      body { margin: 0; font: 1.6rem Hosted, sans-serif; }
+      a { text-decoration: none; }
+      .container { max-width: 80rem; margin: 0 auto; }
+      .bar { display: flex; }
+      .bar .btn { padding: 1rem 2rem; font-size: 1.6rem; }
+      .fixed { width: 30rem; }
+      .outer { overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div class="container"><div class="bar"><a class="btn" href="/x">Request a demo</a></div><p class="fixed">Fixed width</p></div>
+    <div class="outer"><div class="stage"><div class="slide">One</div><div class="slide active">Two</div></div></div>
+    <script>
+      const w = document.documentElement.clientWidth;
+      const stage = document.querySelector(".stage");
+      stage.style.cssText = `display:flex;width:${2 * w}px;transform:translate3d(${-w}px,0,0)`;
+      document.querySelectorAll(".slide").forEach((s) => (s.style.width = `${w}px`));
+    </script>
+  </body>
+</html>

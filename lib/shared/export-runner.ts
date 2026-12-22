@@ -116,6 +116,33 @@ export async function zipExport(
   return blob;
 }
 
+/**
+ * Download name for a whole-page clone: the page title plus ".tancrawl".
+ * Still a ZIP, so the .zip extension stays last. Characters that file
+ * systems reject are replaced; letters of any script are kept.
+ */
+export function cloneFileName(capture: ElementCapture): string {
+  const clean = (s: string) =>
+    Array.from(
+      s
+        .normalize("NFC")
+        .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+        .replace(/\s*[<>:"/\\|?*]+\s*/g, " - ")
+        .replace(/\s+/g, " "),
+    )
+      .slice(0, 120)
+      .join("")
+      .replace(/^[\s.~-]+|[\s.~-]+$/g, "");
+  let host = "";
+  try {
+    host = new URL(capture.pageUrl).hostname;
+  } catch {
+    /* keep empty */
+  }
+  const title = clean(capture.pageTitle) || clean(host) || "page";
+  return `${title}.tancrawl.zip`;
+}
+
 export function zipFileName(capture: ElementCapture): string {
   let host = "page";
   try {

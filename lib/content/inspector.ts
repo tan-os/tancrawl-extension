@@ -11,6 +11,7 @@ import { Overlay, type ToolbarAction } from "./overlay";
 import { SelectionPath, hitTest } from "./selection";
 import { FloatingPanel } from "./floating";
 import { collectPageInfo } from "./page-info";
+import { loadRemoteSheets, type RemoteSheets } from "./remote-sheets";
 
 declare global {
   interface Window {
@@ -27,6 +28,8 @@ function send(event: ContentEvent): void {
 class Inspector {
   private overlay: Overlay | null = null;
   private floating: FloatingPanel | null = null;
+  /** Cross-origin stylesheets their servers let us read (CORS), by URL. */
+  private remoteSheets: RemoteSheets = new Map();
   /** Viewport width when the panel last popped out of the browser side panel. */
   private poppedOut: { width: number; at: number } | null = null;
   private settings: CaptureSettings = DEFAULT_SETTINGS;
@@ -60,6 +63,8 @@ class Inspector {
       window.addEventListener("scroll", this.schedule, true);
       window.addEventListener("resize", this.schedule, true);
       window.addEventListener("pagehide", this.onPageHide, true);
+      // Ready by the time an element is picked; page clones wait for it.
+      void loadRemoteSheets(document, this.remoteSheets);
     }
     this.setPicking(true);
     this.emitState();
@@ -253,7 +258,7 @@ class Inspector {
     this.overlay.setStatus("Capturing…");
     try {
       const started = performance.now();
-      const capture = captureElement(this.selected, this.settings, this.overlay.mount);
+      const capture = captureElement(this.selected, this.settings, this.overlay.mount, this.remoteSheets);
       this.lastCapture = capture;
       this.staleNotified = false;
       const ms = Math.round(performance.now() - started);
@@ -290,8 +295,10 @@ class Inspector {
         await new Promise((r) => setTimeout(r, 120));
       }
       scrollTo(0, startY);
-      await new Promise((r) => setTimeout(r, 600));
+      // Let scroll-triggered reveals and fades finish before measuring.
+      await new Promise((r) => setTimeout(r, 2000));
     }
+    await loadRemoteSheets(document, this.remoteSheets);
     this.path.reset();
     this.selected = document.body;
     this.overlay?.showSelected(document.body);

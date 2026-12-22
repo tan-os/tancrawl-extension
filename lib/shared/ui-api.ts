@@ -83,11 +83,11 @@ export async function exportZip(
   options: ExportOptions,
   onProgress: (p: ExportProgress) => void,
   signal?: AbortSignal,
+  filename = zipFileName(capture),
 ): Promise<{ filename: string; downloadId: number; assetsDownloaded: number; assetsFailed: number }> {
   const build = await prepareExport(capture, options, makeFetcher(tabId), capture.settings.limits, onProgress, signal);
   const blob = await zipExport(build, onProgress, signal);
   const url = URL.createObjectURL(blob);
-  const filename = zipFileName(capture);
   try {
     const downloadId = await chrome.downloads.download({ url, filename, saveAs: false, conflictAction: "uniquify" });
     return {

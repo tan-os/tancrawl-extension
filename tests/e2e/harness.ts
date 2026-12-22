@@ -202,6 +202,11 @@ export async function startServers(): Promise<Servers> {
     if (req.url?.endsWith(".png")) {
       res.writeHead(200, { "content-type": "image/png" });
       res.end(PNG_1X1);
+    } else if (req.url === "/cors-fonts.css") {
+      // Like Google Fonts: linked without `crossorigin`, but readable with CORS.
+      res.writeHead(200, { "content-type": "text/css", "access-control-allow-origin": "*" });
+      res.end(`@font-face { font-family: Hosted; src: url(${remoteOrigin}/latin.woff2) format("woff2"); unicode-range: U+0000-00FF; }
+@font-face { font-family: Hosted; src: url(${remoteOrigin}/cyrillic.woff2) format("woff2"); unicode-range: U+0400-045F; }`);
     } else if (req.url?.endsWith(".css")) {
       res.writeHead(200, { "content-type": "text/css" });
       res.end(".box { padding: 20px; background: rgb(240, 240, 255); border: 1px solid rgb(0, 0, 200); }");

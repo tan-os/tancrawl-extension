@@ -10,7 +10,7 @@ import {
   type TabInspectionState,
 } from "../../lib/shared/types";
 import { buildClipboardText } from "../../lib/shared/export-format";
-import type { ExportProgress } from "../../lib/shared/export-runner";
+import { cloneFileName, type ExportProgress } from "../../lib/shared/export-runner";
 import { copyText, exportZip, getActiveTabId, loadCapture, loadSettings, saveSettings, screenshotElement, sendBackground, sendContent } from "../../lib/shared/ui-api";
 import { InspectTab } from "./tabs/InspectTab";
 import { CloneTab, type CloneResult } from "./tabs/CloneTab";
@@ -228,7 +228,7 @@ export function SidePanel() {
       const cap = r.data;
       receiveCapture(cap);
       const selectedAssetIds = cap.assets.filter((a) => a.selected).map((a) => a.id);
-      const res = await exportZip(tabId, cap, { ...options, selectedAssetIds, selectedScriptUrls: [] }, setProgress, ctrl.signal);
+      const res = await exportZip(tabId, cap, { ...options, selectedAssetIds, selectedScriptUrls: [] }, setProgress, ctrl.signal, cloneFileName(cap));
       setCloneResult({ filename: res.filename, nodes: cap.element.nodeCount, assets: res.assetsDownloaded, failed: res.assetsFailed });
     } catch (e) {
       setNotice({ kind: "err", text: e instanceof Error ? e.message : String(e) });
