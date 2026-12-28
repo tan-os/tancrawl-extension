@@ -96,7 +96,7 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
   - code tabs for CSS, Tailwind, SCSS, JSX, HTML, HTML+CSS and DESIGN.md
 - Parent/child navigation, copy element (HTML + CSS) to the clipboard, element screenshot and ZIP export.
 - Clone tab: downloads the full page in one click and can scroll first to load lazy content. From the side panel it first pops out to the floating window so the page is captured at its full width.
-- The panel has five tabs: Inspect, Clone, Styles, Assets and Lighthouse (plus Settings). The selected element is downloaded as a ZIP from the element header.
+- The panel has five tabs: Inspect, Clone, Styles, Assets and Lighthouse (plus Settings), shown as icons at the bottom. The selected element is downloaded as a ZIP from the element header.
 - Assets tab: every image, SVG (including inline `<svg>`), icon, font, video and audio file on the page, from the DOM, computed CSS, readable stylesheets, `<head>` tags and the network log. Grouped into sections by type, three cards per row. Hovering a card swaps its name for download, open-in-new-tab and copy-URL icons. Each section, and the whole page, has a "Download all". A search box filters by name or URL.
 - Styles tab:
   - Colors: a five-column swatch grid, most used first; hover a swatch to copy its hex. **Export palette** downloads every color as CSS variables, SCSS, JSON, Tailwind colors or a plain hex list.

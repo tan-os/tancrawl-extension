@@ -21,6 +21,7 @@ import { LighthouseTab } from "./tabs/LighthouseTab";
 import { SettingsTab } from "./tabs/SettingsTab";
 
 const TABS = ["inspect", "clone", "styles", "assets", "lighthouse"] as const;
+const TAB_ICONS = { inspect: Icon.inspect, clone: Icon.copy, styles: Icon.palette, assets: Icon.image, lighthouse: Icon.gauge };
 type TabName = (typeof TABS)[number] | "settings";
 
 type Notice = { kind: "ok" | "warn" | "err"; text: string } | null;
@@ -312,14 +313,6 @@ export function SidePanel() {
           )}
           <button className={`icon-btn${tab === "settings" ? " active" : ""}`} onClick={() => openTab(tab === "settings" ? "inspect" : "settings")} aria-label="Settings" title="Settings"><Icon.gear /></button>
         </div>
-        <nav className="tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => openTab(t)}>
-              {tabLabel(t)}
-              {t === "assets" && pageInfo && <span className="count">{pageInfo.assets.length}</span>}
-            </button>
-          ))}
-        </nav>
         {capture && tab === "inspect" && (
           <>
             <div className="elhead">
@@ -400,9 +393,22 @@ export function SidePanel() {
           <LighthouseTab tabId={tabId} hidden={tab !== "lighthouse"} onCopy={copy} onNotice={(n) => setNotice(n)} onInspect={() => openTab("inspect")} />
         )}
       </main>
-      <footer className="statusbar">
-        <span>{capture ? `${capture.element.nodeCount} element${capture.element.nodeCount === 1 ? "" : "s"}` : state.active ? "Inspecting…" : "Idle"}</span>
-        <span>Alt+Shift+I to inspect</span>
+      <footer className="bottombar">
+        <div className="statusbar">
+          <span>{capture ? `${capture.element.nodeCount} element${capture.element.nodeCount === 1 ? "" : "s"}` : state.active ? "Inspecting…" : "Idle"}</span>
+          <span>Alt+Shift+I to inspect</span>
+        </div>
+        <nav className="tabs" role="tablist" aria-label="Views">
+          {TABS.map((t) => {
+            const TabIcon = TAB_ICONS[t];
+            const label = tabLabel(t);
+            return (
+              <button key={t} role="tab" aria-selected={tab === t} aria-label={label} title={label} onClick={() => openTab(t)}>
+                <TabIcon />
+              </button>
+            );
+          })}
+        </nav>
       </footer>
     </div>
   );

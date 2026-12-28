@@ -309,7 +309,14 @@ test("Assets and Styles tabs show the whole page; removed tabs and limits are go
   const tabId = await tabIdFor(h, page);
   const panel = await openSidePanel(h, tabId);
   for (const gone of ["Scripts", "Animations", "Export"]) await expect(panel.getByRole("tab", { name: gone })).toHaveCount(0);
-  await expect(panel.getByRole("tab")).toHaveText(["Inspect", "Clone", "Styles", /Assets/, "Lighthouse"]);
+  // Tabs are icons at the bottom, each with a name and a tooltip.
+  const tabs = panel.getByRole("tab");
+  await expect(tabs).toHaveCount(5);
+  for (const [i, name] of ["Inspect", "Clone", "Styles", "Assets", "Lighthouse"].entries()) {
+    await expect(tabs.nth(i)).toHaveAccessibleName(name);
+    await expect(tabs.nth(i)).toHaveAttribute("title", name);
+  }
+  expect(await panel.locator(".tabs").evaluate((e) => innerHeight - e.getBoundingClientRect().bottom)).toBeLessThan(2);
 
   // Assets: page-wide, grouped into sections, three cards per row.
   await panel.getByRole("tab", { name: /Assets/ }).click();

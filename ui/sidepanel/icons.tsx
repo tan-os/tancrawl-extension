@@ -11,6 +11,8 @@ function Svg({ children }: { children: ReactNode }) {
 
 export const Icon = {
   target: () => <Svg><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></Svg>,
+  inspect: () => <Svg><path d="M20 10V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" /><path d="M12 12l9 3.5-4 1.5-1.5 4z" /></Svg>,
+  gauge: () => <Svg><path d="M5.6 18.4a9 9 0 1 1 12.8 0" /><path d="M12 14l4-5" /><circle cx="12" cy="14" r="1.2" /></Svg>,
   cursor: () => <Svg><path d="M5 3l14 7-6 2-2 6z" /></Svg>,
   up: () => <Svg><path d="M12 19V5M6 11l6-6 6 6" /></Svg>,
   down: () => <Svg><path d="M12 5v14M6 13l6 6 6-6" /></Svg>,

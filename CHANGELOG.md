@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- **Tabs:** Inspect, Clone, Styles, Assets and Lighthouse are now icons in a bar at the bottom of the panel. Hover an icon to see its name.
+
 ## [0.0.6] - 2026-12-22
 
 ### Added
