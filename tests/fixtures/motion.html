@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" class="site">
+<head>
+<meta charset="utf-8">
+<title>Motion</title>
+<style>
+  :root { --ink: rgb(20, 20, 20); }
+  body { margin: 0; color: var(--ink); font: 16px sans-serif; }
+  .hero { height: 600px; position: relative; overflow: hidden; }
+  .track { position: absolute; bottom: 0; left: 0; display: flex; width: 300vw; }
+  .track > div { flex: none; width: 100vw; height: 60px; }
+  .track p { margin: 0; visibility: hidden; }
+  .track .active p { visibility: visible; }
+  .title { opacity: 0; transform: translateY(40px); }
+  .spacer { height: 1600px; }
+  .pin { width: 100%; height: 400px; background: rgb(200, 220, 255); }
+  .bar { width: 100px; height: 20px; background: red; }
+  .reveal { height: 200px; opacity: 0; }
+  .panel { height: 100px; background: rgb(255, 255, 255); transition: background .1s; }
+  .panel.dark { background: rgb(0, 0, 0); }
+  .slide { height: 60px; width: 60px; background: green; }
+  .masked { width: 50px; height: 50px; background: #000; mask-image: url(/img/badge.svg); }
+  canvas { display: block; width: 400px; height: 200px; }
+  .tail { height: 1200px; }
+</style>
+</head>
+<body>
+<section class="hero"><h1 class="title">Hello</h1><div class="track"><div class="active"><p>One</p></div><div><p>Two</p></div><div><p>Three</p></div></div><textarea hidden></textarea></section>
+<div class="spacer"><div class="pin"><div class="bar"></div></div></div>
+<div class="reveal">Reveal</div>
+<div class="panel">Panel</div>
+<div class="slide"></div>
+<div class="masked"></div>
+<canvas width="400" height="200"></canvas>
+<div class="tail"></div>
+<script>
+  const $ = (q) => document.querySelector(q);
+  const start = performance.now();
+  const intro = (t) => {
+    const f = Math.min(1, Math.max(0, (t - start - 300) / 600));
+    $(".title").style.opacity = f;
+    $(".title").style.transform = `translateY(${40 * (1 - f)}px)`;
+    if (f < 1) requestAnimationFrame(intro);
+  };
+  requestAnimationFrame(intro);
+  let revealed = false;
+  const g = $("canvas").getContext("2d");
+  const update = () => {
+    const y = scrollY;
+    const pin = $(".pin");
+    const p = y - 600; // pinned from 600 to 1800
+    pin.style.position = p >= 0 && p <= 1200 ? "fixed" : "relative";
+    pin.style.top = p >= 0 && p <= 1200 ? "0px" : p > 1200 ? "1200px" : "0px";
+    const f = Math.min(1, Math.max(0, p / 1200));
+    $(".bar").style.transform = `translateX(${800 * f * f}px)`;
+    $(".panel").classList.toggle("dark", y > 1900);
+    if (y > 1500 && !revealed) {
+      revealed = true;
+      const s = performance.now();
+      const step = (t) => {
+        const k = Math.min(1, Math.max(0, (t - s) / 400));
+        $(".reveal").style.opacity = k;
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    g.fillStyle = `rgb(${Math.round((255 * y) / 3000)}, 0, 0)`;
+    g.fillRect(0, 0, 400, 200);
+  };
+  addEventListener("scroll", update);
+  update();
+  // A slider that moves on every few seconds, like Owl Carousel.
+  let at = 0;
+  const show = () => {
+    $(".track").style.transform = `translate3d(${-at * innerWidth}px, 0px, 0px)`;
+    [...$(".track").children].forEach((s, i) => s.classList.toggle("active", i === at));
+  };
+  show();
+  setInterval(() => { at = (at + 1) % 3; show(); }, 2300);
+  setTimeout(() => { $("textarea").textContent = "typed-secret"; }, 500);
+  // A background set while loading and swapped on scroll, by relative address.
+  addEventListener("scroll", () => { $(".tail").style.backgroundImage = scrollY > 1900 ? "url(img/pixel.png)" : "none"; });
+  // A timer: 4s cycle, whatever the scroll position.
+  const tick = (t) => {
+    const c = ((t - start) % 4000) / 4000;
+    $(".slide").style.transform = `translateX(${(100 * c).toFixed(2)}px)`;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

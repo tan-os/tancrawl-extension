@@ -1,7 +1,7 @@
 // Asset discovery and (content-script side) fetching.
 import type { AssetFetchResult, AssetType, CapturedAsset, SourceRule } from "../shared/types";
 import { absolutizeUrl, extractCssUrls, isSameOrigin, parseSrcset } from "../shared/sanitization";
-import type { NodePair } from "./dom-capture";
+import { isTag, type NodePair } from "./dom-capture";
 
 const CSS_URL_PROPS = ["background-image", "mask-image", "-webkit-mask-image", "border-image-source", "list-style-image", "content"];
 
@@ -58,7 +58,7 @@ export function discoverAssets(
   for (const { orig } of pairs) {
     const tag = orig.localName;
     const base = orig.baseURI || pageUrl;
-    if (orig instanceof HTMLImageElement) {
+    if (isTag(orig, "img")) {
       add(orig.currentSrc || orig.getAttribute("src"), "image", "img[src]", true, base);
       add(orig.getAttribute("src"), "image", "img[src]", false, base);
       for (const c of parseSrcset(orig.getAttribute("srcset") ?? "")) add(c.url, "image", "img[srcset]", false, base);
@@ -67,17 +67,17 @@ export function discoverAssets(
       const t: AssetType = parentTag === "video" ? "video" : parentTag === "audio" ? "audio" : "image";
       add(orig.getAttribute("src"), t, `${parentTag ?? "media"} > source`, t !== "image", base);
       for (const c of parseSrcset(orig.getAttribute("srcset") ?? "")) add(c.url, "image", "picture > source[srcset]", false, base);
-    } else if (orig instanceof HTMLVideoElement) {
+    } else if (isTag(orig, "video")) {
       add(orig.currentSrc || orig.getAttribute("src"), "video", "video[src]", true, base);
       add(orig.getAttribute("poster"), "image", "video[poster]", true, base);
-    } else if (orig instanceof HTMLAudioElement) {
+    } else if (isTag(orig, "audio")) {
       add(orig.currentSrc || orig.getAttribute("src"), "audio", "audio[src]", true, base);
     } else if (tag === "svg" && orig.namespaceURI === "http://www.w3.org/2000/svg" && !orig.parentElement?.closest("svg")) {
       inlineSvgs++;
     } else if ((tag === "image" || tag === "use") && orig.namespaceURI === "http://www.w3.org/2000/svg") {
       const href = orig.getAttribute("href") ?? orig.getAttribute("xlink:href");
       if (href && !href.startsWith("#")) add(href.split("#")[0], tag === "use" ? "svg" : "image", `svg <${tag}>`, true, base);
-    } else if (orig instanceof HTMLInputElement && orig.type === "image") {
+    } else if (isTag(orig, "input") && orig.type === "image") {
       add(orig.getAttribute("src"), "image", "input[type=image]", true, base);
     } else if (tag === "object") {
       add(orig.getAttribute("data"), "other", "object[data]", true, base);

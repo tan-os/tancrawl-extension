@@ -2,6 +2,8 @@
 // Everything here must be structured-clone / JSON safe because it crosses
 // extension contexts (content script <-> service worker <-> UI).
 
+import type { MotionCapture } from "./motion";
+
 export type InteractionState = "normal" | "hover" | "focus" | "active";
 export type HtmlMode = "minimal" | "contextual";
 
@@ -68,6 +70,10 @@ export interface ElementCapture {
   rootFontSize?: string;
   /** Whole-page captures only: horizontal overflow of the page viewport. */
   pageOverflowX?: "hidden" | "auto";
+  /** Whole-page captures only: recorded script-driven animation. */
+  motion?: MotionCapture;
+  /** Attributes of <html>, exported when pageCss is. */
+  pageAttributes?: Record<string, string>;
   settings: CaptureSettings;
   element: {
     tagName: string;
@@ -87,6 +93,8 @@ export interface ElementCapture {
   styles: {
     /** Generated, scoped CSS reconstructed from computed styles. */
     computedCss: string;
+    /** The page's readable stylesheets in full; replaces the generated CSS when motion is replayed. */
+    pageCss?: string[];
     /** Accessible matching stylesheet rules, with origin comments. */
     sourceCss: string[];
     sourceRules: SourceRule[];

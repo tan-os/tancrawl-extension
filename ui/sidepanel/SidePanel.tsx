@@ -226,7 +226,7 @@ export function SidePanel() {
         if (!r.ok) throw new Error(r.error);
       }
       const pageSettings: CaptureSettings = { ...settings, htmlMode: "minimal" };
-      setProgress({ phase: "assets", done: 0, total: 1, message: warm ? "Loading lazy content and capturing the page…" : "Capturing the page…" });
+      setProgress({ phase: "assets", done: 0, total: 1, message: warm ? "Recording the page and its animations (this can take a few minutes)…" : "Capturing the page…" });
       const r = await sendContent<ElementCapture>(tabId, { type: "wec/content/capture-page", settings: pageSettings, warm });
       if (!r.ok || !r.data) throw new Error(r.ok ? "Capture returned no data." : r.error);
       if (ctrl.signal.aborted) throw new Error("Export cancelled.");
@@ -372,7 +372,11 @@ export function SidePanel() {
             warm={warm}
             setWarm={setWarm}
             onClone={clonePage}
-            onCancel={() => abortRef.current?.abort()}
+            onCancel={() => {
+              abortRef.current?.abort();
+              // Ends a recording in progress.
+              if (tabId !== undefined) void sendContent(tabId, { type: "wec/content/stop" });
+            }}
             result={cloneResult}
             floating={FLOATING}
           />

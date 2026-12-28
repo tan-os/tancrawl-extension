@@ -64,13 +64,13 @@ export function CloneTab({
           <p className="clone-hint">Cloning switches to the floating panel so the page is captured at its full width, not squeezed by the side panel.</p>
         )}
         <label className="check clone-opt">
-          <input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} /> Scroll the page first to load lazy content
+          <input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} /> Scroll through the page first to load lazy content and record its animations
         </label>
         <hr />
         <dl className="clone-features">
           <dt>Full Page HTML</dt><dd><span className="badge">Sanitized</span></dd>
           <dt>Embedded Assets</dt><dd><span className="badge">CSS/IMG</span></dd>
-          <dt>Full Animations</dt><dd><span className="badge">CSS/WAAPI</span></dd>
+          <dt>Full Animations</dt><dd><span className="badge">CSS/WAAPI/Scroll</span></dd>
         </dl>
         <p className="clone-note">A reconstruction of the rendered page, not the site's source code. Only clone pages you are authorized to copy.</p>
       </div>

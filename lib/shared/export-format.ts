@@ -1,7 +1,8 @@
 // Pure export formatting: clipboard text and ZIP file contents.
 import type { CapturedAsset, ElementCapture, ExportOptions, ScriptReference } from "./types";
-import { escapeComment, escapeHtml } from "./sanitization";
-import { generateComponentJs, generateWebAnimationsJs } from "./scaffold";
+import { escapeComment, escapeHtml, extractCssUrls } from "./sanitization";
+import { generateScaledHtml, hasMotion, mapMotionUrls, needsViewport } from "./motion";
+import { generateComponentJs, generateMotionScript, generateViewportScript, generateWebAnimationsJs } from "./scaffold";
 
 export const EXPORT_ROOT = "element-capture";
 export type ClipboardMode = "html" | "html-css" | "html-css-assets";
@@ -56,7 +57,7 @@ export function rewriteUrls(text: string, map: Map<string, string>, prefix = "")
   for (const [url, local] of entries) {
     for (const variant of new Set([url, url.replace(/&/g, "&amp;")])) {
       const re = new RegExp(`${escapeRegExp(variant)}(?=["'\\s),]|&quot;|$)`, "g");
-      out = out.replace(re, `${prefix}${local}`);
+      out = out.replace(re, () => (local.startsWith("data:") ? local : `${prefix}${local}`));
     }
   }
   return out;
@@ -78,20 +79,23 @@ export interface ExportBuild {
   assets: CapturedAsset[];
 }
 
-function indexHtml(capture: ElementCapture, html: string, hasKeyframes: boolean, hasJs: boolean, hasAnimJs: boolean): string {
+function indexHtml(capture: ElementCapture, html: string, hasKeyframes: boolean, hasJs: boolean, hasAnimJs: boolean, hasMotionJs: boolean, hasViewportJs: boolean): string {
+  const attributes = Object.entries(capture.pageAttributes ?? { lang: "en" })
+    .map(([k, v]) => ` ${k}="${escapeHtml(v)}"`)
+    .join("");
   return `<!DOCTYPE html>
-<html lang="en">
+<html${attributes}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Element capture — ${escapeHtml(capture.pageTitle || capture.pageUrl)}</title>
   <!-- Captured with Web Element Capture from ${escapeHtml(capture.pageUrl)} at ${escapeHtml(capture.capturedAt)} -->
-  <style>body { margin: 0; }</style>
+${hasViewportJs ? '  <script src="animation/viewport.js"></script>\n' : ""}  <style>body { margin: 0; }</style>
   <link rel="stylesheet" href="styles.css">${hasKeyframes ? '\n  <link rel="stylesheet" href="animation/keyframes.css">' : ""}
 </head>
 <body>
 ${html}
-${hasJs ? '<script src="component.js"></script>\n' : ""}${hasAnimJs ? '<script src="animation/web-animations.js"></script>\n' : ""}</body>
+${hasJs ? '<script src="component.js"></script>\n' : ""}${hasAnimJs ? '<script src="animation/web-animations.js"></script>\n' : ""}${hasMotionJs ? '<script src="animation/motion.js"></script>\n' : ""}</body>
 </html>
 `;
 }
@@ -125,7 +129,7 @@ function readme(capture: ElementCapture, assets: CapturedAsset[], files: string[
     `## What is captured vs. generated`,
     ``,
     `- **Captured**: the element's HTML (sanitized: scripts and inline event handlers removed), accessible stylesheet rules ("Source CSS" section of \`styles.css\`), accessible \`@keyframes\`/\`@font-face\` rules, and downloaded assets.`,
-    `- **Generated**: the "Computed CSS" section of \`styles.css\` (reconstructed from the browser's computed styles)${files.includes("component.js") ? ", `component.js` (behavior scaffold — NOT the site's JavaScript)" : ""}${files.includes("animation/web-animations.js") ? ", `animation/web-animations.js` (replay of runtime animation values)" : ""}.`,
+    `- **Generated**: the "Computed CSS" section of \`styles.css\` (reconstructed from the browser's computed styles)${files.includes("component.js") ? ", `component.js` (behavior scaffold — NOT the site's JavaScript)" : ""}${files.includes("animation/web-animations.js") ? ", `animation/web-animations.js` (replay of runtime animation values)" : ""}${files.includes("animation/motion.js") ? ", `animation/motion.js` (recorded effects of the page's animations and a player for them — NOT the site's JavaScript)" : ""}.`,
     ``,
   ];
   if (remote.length || scripts.length) {
@@ -145,6 +149,16 @@ function readme(capture: ElementCapture, assets: CapturedAsset[], files: string[
   return lines.join("\n");
 }
 
+function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function dataUrlBytes(url: string): Uint8Array {
+  return Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+}
+
 /** Assemble every file of the export package (paths relative to the ZIP root folder). */
 export function buildExportFiles(
   capture: ElementCapture,
@@ -154,6 +168,11 @@ export function buildExportFiles(
   failures: Map<string, string> = new Map(),
 ): ExportBuild {
   const map = new Map(downloads.map((d) => [d.url, d.localPath]));
+  // Browsers refuse mask images loaded from file://, so a clone opened from
+  // disk needs them embedded.
+  const styled = [capture.element.html.replace(/&quot;/g, '"').replace(/&amp;/g, "&"), capture.styles.computedCss, ...capture.styles.sourceCss, ...(capture.styles.pageCss ?? [])].join("\n");
+  const masks = new Set([...styled.matchAll(/mask(?:-image)?\s*:[^;}]*/g)].flatMap((m) => extractCssUrls(m[0])));
+  for (const d of downloads) if (masks.has(d.url) && d.data.byteLength < 200_000) map.set(d.url, `data:${d.mimeType};base64,${toBase64(d.data)}`);
   const assets = capture.assets.map((a) => {
     const d = downloads.find((x) => x.url === a.url);
     const selected = options.selectedAssetIds.includes(a.id);
@@ -174,27 +193,40 @@ export function buildExportFiles(
   const css: string[] = [];
   if (capture.styles.fontFaces.length)
     css.push(`/* ===== @font-face (accessible source rules) ===== */\n${capture.styles.fontFaces.join("\n\n")}`);
-  if (options.includeSourceCss && capture.styles.sourceCss.length)
+  // Recorded animation drives the site's own classes, variables and attributes,
+  // so its complete rules are used instead of a frozen computed snapshot.
+  const pageCss = options.includeAnimations ? capture.styles.pageCss : undefined;
+  if (pageCss) css.push(`/* ===== Page stylesheets (accessible source rules, complete) ===== */\n${pageCss.join("\n\n")}`);
+  else if (options.includeSourceCss && capture.styles.sourceCss.length)
     css.push(
       `/* ===== Source CSS =====\n   Accessible stylesheet rules that matched the captured element, copied with their\n   original selectors and at-rule context. */\n${capture.styles.sourceCss.join("\n\n")}`,
     );
-  if (capture.rootFontSize && capture.rootFontSize !== "16px")
+  if (!pageCss && capture.rootFontSize && capture.rootFontSize !== "16px")
     css.push(`/* ===== Page base font size (rem units resolve against it) ===== */\nhtml { font-size: ${capture.rootFontSize}; }`);
   if (capture.pageOverflowX)
     css.push(`/* ===== Page scrolling (a copied site rule must not lock it) ===== */\nhtml:root:root { overflow: ${capture.pageOverflowX} auto !important; height: auto !important; max-height: none !important; }`);
-  if (options.includeComputedCss)
+  if (options.includeComputedCss && !pageCss)
     css.push(`/* ===== Computed CSS (generated reconstruction) ===== */\n${capture.styles.computedCss}`);
-  if (capture.styles.interactionCss)
+  if (capture.styles.interactionCss && !pageCss)
     css.push(`/* ===== Interaction states (mapped from accessible rules) ===== */\n${capture.styles.interactionCss}`);
   files["styles.css"] = rewriteUrls(css.join("\n\n"), map) + "\n";
 
-  const hasKeyframes = options.includeAnimations && capture.keyframesCss.length > 0;
+  const hasKeyframes = options.includeAnimations && !pageCss && capture.keyframesCss.length > 0;
   if (hasKeyframes)
     files["animation/keyframes.css"] =
       `/* Keyframes extracted from accessible stylesheets, plus generated keyframes for\n   Web Animations API animations (marked as generated). */\n\n${rewriteUrls(capture.keyframesCss.join("\n\n"), map, "../")}\n`;
 
   const animJs = options.includeAnimations ? generateWebAnimationsJs(capture) : null;
   if (animJs) files["animation/web-animations.js"] = animJs;
+  const motionJs = options.includeAnimations && hasMotion(capture.motion) ? generateMotionScript(capture, mapMotionUrls(capture.motion, (v) => rewriteUrls(v, map))) : null;
+  if (motionJs) {
+    files["animation/motion.js"] = motionJs;
+    if (needsViewport(capture.motion!)) {
+      files["animation/viewport.js"] = generateViewportScript(capture, capture.motion!);
+      files["scaled.html"] = generateScaledHtml(capture.motion!, escapeHtml(capture.pageTitle || capture.pageUrl));
+    }
+    for (const [name, url] of Object.entries(capture.motion!.frames)) files[`animation/frames/${name}`] = dataUrlBytes(url);
+  }
 
   const js = options.includeComponentJs ? generateComponentJs(capture, options.interactionNotes) : null;
   if (js) files["component.js"] = js;
@@ -205,7 +237,7 @@ export function buildExportFiles(
     files[s.localPath] = header + new TextDecoder().decode(s.data);
   }
 
-  files["index.html"] = indexHtml(capture, html, hasKeyframes, !!js, !!animJs);
+  files["index.html"] = indexHtml(capture, html, hasKeyframes, !!js, !!animJs, !!motionJs, "animation/viewport.js" in files);
 
   const metadata = {
     tool: "Web Element Capture",
@@ -239,7 +271,7 @@ export function buildExportFiles(
   files["capture-metadata.json"] = JSON.stringify(metadata, null, 2);
   const names = Object.keys(files);
   const assetCount = names.filter((f) => f.startsWith("assets/")).length;
-  const listed = ["README.md", ...names.filter((f) => !f.startsWith("assets/") && !f.startsWith("scripts/"))].sort();
+  const listed = ["README.md", ...names.filter((f) => !f.startsWith("assets/") && !f.startsWith("scripts/") && !f.startsWith("animation/frames/"))].sort();
   if (assetCount) listed.push(`assets/ (${assetCount} file${assetCount === 1 ? "" : "s"})`);
   if (scriptDownloads.length) listed.push(`scripts/reference/ (${scriptDownloads.length} original script reference copies)`);
   files["README.md"] = readme(capture, assets, listed, capture.scripts, options);

@@ -96,6 +96,7 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
   - code tabs for CSS, Tailwind, SCSS, JSX, HTML, HTML+CSS and DESIGN.md
 - Parent/child navigation, copy element (HTML + CSS) to the clipboard, element screenshot and ZIP export.
 - Clone tab: downloads the full page in one click and can scroll first to load lazy content. From the side panel it first pops out to the floating window so the page is captured at its full width.
+- Cloned pages keep their script-driven animation (GSAP, Framer Motion inline styles, scroll listeners and similar). The page is opened again in a sandboxed frame and its effects on the DOM are recorded: the opening animation, everything tied to scrolling (pins, scrubs, reveals, class changes), one cycle of continuously moving carousels, and frames of canvases that change while scrolling. The clone replays them with a generated player, `animation/motion.js`. The page's own JavaScript is never copied. Recording usually takes under a minute, and up to a few minutes on heavily animated pages; untick "Scroll through the page first" to skip it.
 - The panel has five tabs: Inspect, Clone, Styles, Assets and Lighthouse (plus Settings), shown as icons at the bottom. The selected element is downloaded as a ZIP from the element header.
 - Assets tab: every image, SVG (including inline `<svg>`), icon, font, video and audio file on the page, from the DOM, computed CSS, readable stylesheets, `<head>` tags and the network log. Grouped into sections by type, three cards per row. Hovering a card swaps its name for download, open-in-new-tab and copy-URL icons. Each section, and the whole page, has a "Download all". A search box filters by name or URL.
 - Styles tab:
@@ -110,7 +111,7 @@ pnpm icons           # re-render public/icon/*.png from assets/icon.svg
 - No capture size limits: very large pages can take a while to capture and export.
 - Exports are sanitized:
   - inline handlers, `<script>`, `javascript:` URLs, cookies, auth headers and web storage are never included
-  - the page's JavaScript is never exported
+  - the page's JavaScript is never exported (recorded animation is data plus a generated player)
 - Captures are stored in the extension's IndexedDB, keyed by tab.
 
 ## Permissions
@@ -143,4 +144,8 @@ pnpm test:e2e        # builds, then runs Playwright against the unpacked extensi
 - Cross-origin stylesheets without CORS cannot be read through CSSOM. The export relies on computed styles and reports the stylesheets it could not read.
 - Closed shadow roots, canvas/WebGL drawing state, cross-origin iframes and DRM media cannot be captured.
 - The on-page audit can't measure unused code, console errors or simulated slow networks, and it counts what has loaded so far. Browser cache and the side panel's width affect its results. Use an official run for comparable scores.
-- Script-driven behaviour is not reproduced. Only script references and animation data are exported.
+- Reactions to clicks and the pointer that need the page's scripts (menus, accordions, custom cursors) are not reproduced in clones.
+- Pinned scenes, scroll-scrubbed positions and canvases belong to the window size they were recorded in. In another size a clone that has them shows itself at the recorded size, scaled to fit. To get the mobile layout, clone the page in a mobile-sized window.
+- Pages that refuse to be framed (`X-Frame-Options`, `frame-ancestors`), or that show something else in a frame, are cloned without script-driven animation. The recording loads the page once more, so it counts as another visit.
+- Sliders that pause between slides (such as a 7-second autoplay) stay on the slide they started on.
+- Canvas content is replayed as still frames along the scroll range, so video drawn into a canvas does not play.

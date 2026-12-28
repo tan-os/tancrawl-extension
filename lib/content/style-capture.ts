@@ -2,7 +2,7 @@
 // keyframes, font faces, custom properties and interaction states.
 import type { CaptureSettings, InteractionState, SourceRule } from "../shared/types";
 import { absolutizeCssUrls, escapeComment } from "../shared/sanitization";
-import type { NodePair } from "./dom-capture";
+import { isHtml, isTag, type NodePair } from "./dom-capture";
 import { rangeCoversText, type RemoteSheets } from "./remote-sheets";
 
 // ---------------------------------------------------------------------------
@@ -368,8 +368,10 @@ export function generateComputedCss(
     if (fluid && cs.display !== "none") {
       makeFluid(decls, orig, cs, parentEl, parentCs, isRoot);
       // Inline pixel values set by sliders would win over the fluid rule.
+      // Not when a recording put the clone in an earlier state than the page is in now.
       const inline = (clone as HTMLElement).style as CSSStyleDeclaration | undefined;
-      for (const [p, v] of decls) if (v.includes("vw") && inline?.getPropertyValue(p)) inline.setProperty(p, v);
+      const now = (orig as HTMLElement).style as CSSStyleDeclaration | undefined;
+      for (const [p, v] of decls) if (v.includes("vw") && inline?.getPropertyValue(p) && inline.getPropertyValue(p) === now?.getPropertyValue(p)) inline.setProperty(p, v);
     }
 
     for (const f of cs.fontFamily.split(",")) usedFontFamilies.add(f.trim().replace(/^["']|["']$/g, "").toLowerCase());
@@ -471,7 +473,7 @@ export function makeFluid(
     drop("height");
     return;
   }
-  if (!(el instanceof HTMLElement)) return;
+  if (!isHtml(el)) return;
   fluidGridColumns(decls, el, cs);
   fluidViewportMultiples(decls, el.ownerDocument.documentElement.clientWidth);
   if (typeof el.computedStyleMap === "function") {
@@ -482,7 +484,7 @@ export function makeFluid(
   const containing =
     cs.position === "fixed"
       ? el.ownerDocument.documentElement.clientWidth
-      : cs.position === "absolute" && el.offsetParent instanceof HTMLElement
+      : cs.position === "absolute" && isHtml(el.offsetParent)
         ? el.offsetParent.clientWidth
         : 0;
   if (containing > 0) {
@@ -496,7 +498,7 @@ export function makeFluid(
     }
   }
   const w = at("width");
-  if (w < 0 || !parent || !parentCs || !(parent instanceof HTMLElement)) return;
+  if (w < 0 || !parent || !parentCs || !isHtml(parent)) return;
   const ml = px(cs.marginLeft);
   const mr = px(cs.marginRight);
   const extra =
@@ -561,7 +563,7 @@ function restoreSpecified(decls: Decls, el: HTMLElement, cs: CSSStyleDeclaration
   if (width?.includes("%")) {
     set("width", width);
     // Keep the image's proportions as its width follows the window.
-    if (el instanceof HTMLImageElement && height === "auto" && el.naturalWidth > 0) set("height", "auto");
+    if (isTag(el, "img") && height === "auto" && el.naturalWidth > 0) set("height", "auto");
   } else if (width === "auto" && !replaced) auto("width");
   if (!replaced && height === "auto") auto("height");
   else if (outOfFlow && height?.includes("%")) set("height", height);
@@ -674,6 +676,64 @@ export function lastCompound(selector: string): string {
   return selector.slice(lastIdx);
 }
 
+interface RuleTypes {
+  CSSStyleRule: CSSStyleRule;
+  CSSKeyframesRule: CSSKeyframesRule;
+  CSSFontFaceRule: CSSFontFaceRule;
+  CSSImportRule: CSSImportRule;
+}
+
+/** CSSOM rule type check that also works for a frame's rules, which have their own constructors. */
+function is<K extends keyof RuleTypes>(rule: CSSRule, type: K): rule is RuleTypes[K] {
+  return Object.prototype.toString.call(rule) === `[object ${type}]`;
+}
+
+/**
+ * The page's stylesheets in full: every rule, in order, with its at-rule
+ * context (layers, media, @property…). Used when recorded animation changes
+ * classes, variables or attributes, which only the site's own rules respond
+ * to. Null when a stylesheet cannot be read. @font-face is exported separately.
+ */
+export function collectPageCss(doc: Document, remoteSheets: RemoteSheets = new Map()): string[] | null {
+  const out: string[] = [];
+  const add = (sheet: CSSStyleSheet, base: string, wrap: string[]): boolean => {
+    if (sheet.disabled) return true;
+    let list: CSSRuleList;
+    try {
+      list = sheet.cssRules;
+    } catch {
+      const remote = remoteSheets.get(sheet.href ?? base);
+      if (!remote) return false;
+      list = remote.cssRules;
+    }
+    const media = sheet.media?.mediaText;
+    const context = media ? [...wrap, `@media ${media}`] : wrap;
+    let block: string[] = [];
+    const flush = () => {
+      if (block.length) out.push(context.reduceRight((body, at) => `${at} {\n${body}\n}`, block.join("\n")));
+      block = [];
+    };
+    for (const rule of Array.from(list)) {
+      if (is(rule, "CSSFontFaceRule")) continue;
+      if (is(rule, "CSSImportRule")) {
+        flush();
+        const layer = (rule as CSSImportRule & { layerName?: string | null }).layerName;
+        const href = new URL(rule.href, base).href;
+        if (rule.styleSheet && !add(rule.styleSheet, href, layer == null ? context : [...context, `@layer ${layer}`.trim()])) return false;
+      } else block.push(absolutizeCssUrls(rule.cssText, base));
+    }
+    flush();
+    return true;
+  };
+  for (const sheet of [...Array.from(doc.styleSheets), ...(doc.adoptedStyleSheets ?? [])]) {
+    const owner = sheet.ownerNode as Element | null;
+    out.push(`/* source: ${escapeComment(sheetLabel(sheet))} */`);
+    if (owner?.hasAttribute?.("data-wec-owned")) continue;
+    if (!add(sheet, sheet.href ?? doc.baseURI, [])) return null;
+  }
+  return out;
+}
+
 export interface SourceCollection {
   rules: SourceRule[];
   keyframes: Map<string, string>;
@@ -730,7 +790,7 @@ export function collectSourceRules(
         truncated = true;
         return;
       }
-      if (rule instanceof CSSStyleRule) {
+      if (is(rule, "CSSStyleRule")) {
         const parts = splitSelectorList(rule.selectorText);
         const states = new Set<string>();
         let hit = false;
@@ -749,15 +809,15 @@ export function collectSourceRules(
             stylesheet: label,
             statePseudo: [...states],
           });
-      } else if (typeof CSSKeyframesRule !== "undefined" && rule instanceof CSSKeyframesRule) {
+      } else if (is(rule, "CSSKeyframesRule")) {
         keyframes.set(rule.name, absolutizeCssUrls(rule.cssText, base));
-      } else if (typeof CSSFontFaceRule !== "undefined" && rule instanceof CSSFontFaceRule) {
+      } else if (is(rule, "CSSFontFaceRule")) {
         const family = rule.style.getPropertyValue("font-family").replace(/^["']|["']$/g, "").trim().toLowerCase();
         // Hosted font CSS lists every script's subset; keep those this content uses.
         const range = remote ? rule.style.getPropertyValue("unicode-range") : "";
         if (range && !rangeCoversText(range, (pageText ??= selected.textContent ?? ""))) continue;
         fontFaces.push({ family, cssText: absolutizeCssUrls(rule.cssText, base) });
-      } else if (typeof CSSImportRule !== "undefined" && rule instanceof CSSImportRule) {
+      } else if (is(rule, "CSSImportRule")) {
         try {
           if (rule.styleSheet) walk(rule.styleSheet.cssRules, context, rule.styleSheet.href ?? label, rule.styleSheet.href ?? base);
         } catch {

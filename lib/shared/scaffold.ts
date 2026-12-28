@@ -1,6 +1,7 @@
 // Generated JavaScript scaffolds. Output is always labelled as generated
 // reconstruction code; it is never presented as the site's original source.
 import type { CapturedAnimation, ElementCapture } from "./types";
+import { generateMotionJs, generateViewportJs, type MotionCapture } from "./motion";
 import { escapeComment } from "./sanitization";
 
 export const GENERATED_JS_BANNER = "GENERATED RECONSTRUCTION CODE";
@@ -100,6 +101,16 @@ export function generateComponentJs(capture: ElementCapture, interactionNotes: s
 ${sections.join("\n\n")}${todo}
 })();
 `;
+}
+
+/** Replay of recorded script-driven animation (see motion.ts). */
+export function generateMotionScript(capture: ElementCapture, motion: MotionCapture): string {
+  return generateMotionJs(motion, banner(capture, "Replays animation recorded on the page: while it loaded, and along the scroll range."));
+}
+
+/** Sends windows of another size to scaled.html. */
+export function generateViewportScript(capture: ElementCapture, motion: MotionCapture): string {
+  return generateViewportJs(motion, banner(capture, "Opens scaled.html when the window is not the size the animation was recorded in. Remove it to lay the page out natively."));
 }
 
 /** Replay definitions for Web Animations API animations that have no CSS source. */

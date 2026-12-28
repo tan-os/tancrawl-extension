@@ -1,10 +1,10 @@
 // Orchestrates a full element capture from the individual extractors.
 import type { CaptureSettings, ElementCapture } from "../shared/types";
-import { byteLength } from "../shared/sanitization";
-import { CaptureError, buildSelector, captureDom, describeElement, serialize } from "./dom-capture";
+import { CaptureError, buildSelector, captureDom, describeElement, serialize, type NodePair } from "./dom-capture";
 import {
   DefaultStyles,
   collectCustomProperties,
+  collectPageCss,
   collectSourceRules,
   createClassRegistry,
   generateComputedCss,
@@ -18,6 +18,9 @@ import {
 import { discoverAssets } from "./asset-capture";
 import { collectScripts, observeBehavior } from "./script-capture";
 import { captureAnimations } from "./animation-capture";
+import { hasMotion, mapMotionUrls, needsViewport } from "../shared/motion";
+import type { MotionRecording } from "./motion-record";
+import { URL_ATTRIBUTES, absolutizeCssUrls, absolutizeUrl, byteLength, isEventHandlerAttribute } from "../shared/sanitization";
 import type { RemoteSheets } from "./remote-sheets";
 import { summarizeStyle } from "./style-summary";
 
@@ -27,7 +30,32 @@ export function randomId(): string {
   return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
 }
 
-export function captureElement(selected: Element, settings: CaptureSettings, mount: Node & ParentNode, remoteSheets: RemoteSheets = new Map()): ElementCapture {
+/** Mark animated elements and put them in the state they have at the top of the page. */
+function applyRecording(recording: MotionRecording, pairs: NodePair[], base: string): void {
+  for (const { orig, clone } of pairs) {
+    const marker = recording.markers.get(orig);
+    if (marker) clone.setAttribute("data-wec-m", marker);
+    // Redrawn by the player, so it stays a real canvas.
+    if (recording.canvases.has(orig)) clone.removeAttribute("data-wec-canvas-snapshot");
+    for (const [name, value] of recording.initial.get(orig) ?? []) {
+      if (name === "#text") clone.textContent = value;
+      else if (value === null) clone.removeAttribute(name);
+      else if (name === "class") clone.setAttribute(name, [value, ...Array.from(clone.classList).filter((c) => c.startsWith("wec-"))].join(" "));
+      else clone.setAttribute(name, name === "style" ? absolutizeCssUrls(value, base) : URL_ATTRIBUTES.includes(name) ? absolutizeUrl(value, base) : value);
+    }
+  }
+}
+
+/** Attributes of <html> that the site's stylesheets may refer to. */
+function rootAttributes(doc: Document): Record<string, string> {
+  return Object.fromEntries(
+    Array.from(doc.documentElement.attributes)
+      .filter((a) => /^(class|lang|dir|style|data-[\w-]+)$/.test(a.name) && !isEventHandlerAttribute(a.name) && !a.name.startsWith("data-wec-"))
+      .map((a) => [a.name, a.name === "style" ? absolutizeCssUrls(a.value, doc.baseURI) : a.value]),
+  );
+}
+
+export function captureElement(selected: Element, settings: CaptureSettings, mount: Node & ParentNode, remoteSheets: RemoteSheets = new Map(), recording?: MotionRecording): ElementCapture {
   const doc = selected.ownerDocument;
   const pageUrl = doc.URL;
   const id = randomId();
@@ -35,6 +63,8 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
 
   const dom = captureDom(selected, settings);
   const { pairs, selectedIndex } = dom;
+  const motion = recording && hasMotion(recording.motion) ? recording : undefined;
+  if (motion) applyRecording(motion, pairs, pageUrl);
   const ancestors = pairs.slice(0, selectedIndex).map((p) => p.orig);
   const registry = createClassRegistry(pairs, rootClass);
   const indexOf = new Map(pairs.map((p, i) => [p.orig, i]));
@@ -93,6 +123,15 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
   if (source.inaccessible.length)
     limitations.push(`Cross-origin stylesheets could not be inspected: ${source.inaccessible.slice(0, 5).join(", ")}${source.inaccessible.length > 5 ? "…" : ""}`);
 
+  const pageCss = motion ? collectPageCss(doc, remoteSheets) : null;
+  if (motion) {
+    limitations.push(
+      `Script-driven animation was recorded in a ${motion.motion.viewport.width}×${motion.motion.viewport.height} window and is replayed from animation/motion.js.${needsViewport(motion.motion) ? " In a window of another size the page is shown at that size, scaled to fit (scaled.html)." : ""}`,
+      "Reactions to the pointer or to clicks that need the page's scripts (menus, sliders, custom cursors) are not recorded.",
+    );
+    if (motion.motion.canvases.length) limitations.push("Canvases that change while scrolling are replayed from recorded frames.");
+  }
+
   return {
     id,
     rootClass,
@@ -102,6 +141,8 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
     viewport: { width: doc.documentElement.clientWidth, height: doc.documentElement.clientHeight },
     rootFontSize: doc.defaultView?.getComputedStyle(doc.documentElement).fontSize || undefined,
     pageOverflowX,
+    motion: motion && mapMotionUrls(motion.motion, (v) => absolutizeCssUrls(v, doc.baseURI)),
+    pageAttributes: pageCss ? rootAttributes(doc) : undefined,
     settings,
     element: {
       tagName: selected.tagName.toLowerCase(),
@@ -122,6 +163,7 @@ export function captureElement(selected: Element, settings: CaptureSettings, mou
       rect: { x: Math.round(rect.x), y: Math.round(rect.y + (doc.defaultView?.scrollY ?? 0)), width: Math.round(rect.width), height: Math.round(rect.height) },
     },
     styles: {
+      pageCss: pageCss ?? undefined,
       computedCss: [header, ...computed.rules].join("\n\n"),
       sourceCss: renderSourceCss(source.rules),
       sourceRules: source.rules,

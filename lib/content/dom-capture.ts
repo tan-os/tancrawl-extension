@@ -9,6 +9,15 @@ import {
   isJavascriptUrl,
 } from "../shared/sanitization";
 
+/** HTML element of the given tag, in any document (`instanceof` only knows this one's). */
+export function isTag<K extends keyof HTMLElementTagNameMap>(el: Element, tag: K): el is HTMLElementTagNameMap[K] {
+  return el.localName === tag && isHtml(el);
+}
+
+export function isHtml(el: Element | null): el is HTMLElement {
+  return el?.namespaceURI === "http://www.w3.org/1999/xhtml";
+}
+
 export const OWNED_ATTR = "data-wec-owned";
 
 export interface NodePair {
@@ -149,12 +158,12 @@ function sanitizeAttributes(
   }
 
   // Lazy-loaded images: keep the URL the browser actually resolved.
-  if (orig instanceof HTMLImageElement && orig.currentSrc && !clone.getAttribute("src")) {
+  if (isTag(orig, "img") && orig.currentSrc && !clone.getAttribute("src")) {
     clone.setAttribute("src", orig.currentSrc);
   }
 
   // Form values: never copy passwords; other values are opt-in.
-  if (orig instanceof HTMLInputElement) {
+  if (isTag(orig, "input")) {
     const type = (orig.type || "text").toLowerCase();
     if (type === "password") {
       clone.removeAttribute("value");
@@ -166,9 +175,9 @@ function sanitizeAttributes(
       if (settings.includeFormValues && orig.value) clone.setAttribute("value", orig.value);
       else clone.removeAttribute("value");
     }
-  } else if (orig instanceof HTMLTextAreaElement) {
+  } else if (isTag(orig, "textarea")) {
     clone.textContent = settings.includeFormValues ? orig.value : "";
-  } else if (orig instanceof HTMLSelectElement && settings.includeFormValues) {
+  } else if (isTag(orig, "select") && settings.includeFormValues) {
     Array.from((clone as HTMLSelectElement).options).forEach((o, i) => {
       o.toggleAttribute("selected", orig.options[i]?.selected ?? false);
     });
@@ -263,7 +272,7 @@ export function captureDom(selected: Element, settings: CaptureSettings): DomCap
         taintedCanvases++;
       }
     }
-    if (orig instanceof HTMLVideoElement && !orig.getAttribute("poster") && orig.readyState >= 2 && orig.videoWidth > 0) {
+    if (isTag(orig, "video") && !orig.getAttribute("poster") && orig.readyState >= 2 && orig.videoWidth > 0) {
       // Script-driven videos often rest on a frame (e.g. the end of an intro
       // animation). Preserve what was visible as a poster image.
       const poster = videoFramePoster(orig);

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- **Animations in clones:** page clones now keep animation driven by the site's scripts: opening animations, pinned and scroll-scrubbed scenes, reveals, continuously moving carousels, script-started videos and canvases that change while scrolling. The effects are recorded and replayed by a generated player; the site's JavaScript is still never copied. Cloning takes longer: usually under a minute, up to a few minutes on heavily animated pages. Untick "Scroll through the page first" to skip it. In a window of another size, such a clone is shown at the recorded size, scaled to fit.
+
+### Fixed
+
+- **Masked images:** elements with a mask image no longer disappear when a clone is opened from disk.
+
 ## [0.0.7] - 2026-12-28
 
 ### Changed

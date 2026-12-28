@@ -14,6 +14,9 @@ import { collectPageInfo } from "./page-info";
 import { auditPage } from "./audit";
 import { findElement, highlight } from "./locate";
 import { loadRemoteSheets, type RemoteSheets } from "./remote-sheets";
+import { MotionCancelled, MotionRecorder, type MotionRecording } from "./motion-record";
+import { openStage, sameContent } from "./motion-stage";
+import { hasMotion } from "../shared/motion";
 
 declare global {
   interface Window {
@@ -289,6 +292,14 @@ class Inspector {
     this.start(settings);
     this.setPicking(false);
     if (warm) {
+      try {
+        const recorded = await this.captureRecorded(settings);
+        if (recorded) return recorded;
+      } catch (e) {
+        if (e instanceof MotionCancelled) return "Export cancelled.";
+        // The page is still cloned, without its script-driven animation.
+        console.warn("[Web Element Capture] animation recording failed:", e);
+      }
       this.overlay?.setStatus("Loading lazy content…");
       const startY = scrollY;
       const height = Math.min(document.documentElement.scrollHeight, 60_000);
@@ -306,6 +317,43 @@ class Inspector {
     this.overlay?.showSelected(document.body);
     this.observe(document.body);
     return this.capture();
+  }
+
+  /**
+   * Record the page's script-driven animation in a fresh copy of the page and
+   * capture that copy. Null when it has none, or cannot be framed.
+   */
+  private async captureRecorded(settings: CaptureSettings): Promise<ElementCapture | null> {
+    const overlay = this.overlay;
+    if (!overlay) return null;
+    const live = document;
+    const stage = await openStage(overlay.mount);
+    if (!stage) return null;
+    let recorder: MotionRecorder | null = null;
+    try {
+      recorder = new MotionRecorder(stage.doc, {
+        cancelled: () => this.overlay !== overlay,
+        mount: overlay.mount,
+        progress: (text) => overlay.setStatus(text),
+      });
+      await recorder.recordIntro();
+      if (!stage.doc.body || !sameContent(stage.doc, live)) return null;
+      await recorder.recordScroll();
+      const recording: MotionRecording = recorder.finish();
+      if (!hasMotion(recording.motion)) return null;
+      overlay.setStatus("Capturing…");
+      await loadRemoteSheets(stage.doc, this.remoteSheets);
+      const capture = captureElement(stage.doc.body, settings, overlay.mount, this.remoteSheets, recording);
+      this.path.reset();
+      this.selected = live.body;
+      this.lastCapture = capture;
+      overlay.setStatus(`Captured <body> · ${capture.element.nodeCount} nodes · ${recording.motion.scroll.length + recording.motion.intro.length} animation tracks`);
+      this.emitState();
+      return capture;
+    } finally {
+      recorder?.stop();
+      stage.close();
+    }
   }
 
   private async settleViewport(): Promise<void> {
